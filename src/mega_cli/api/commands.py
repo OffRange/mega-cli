@@ -75,3 +75,29 @@ class BaseCommand[Response = Any]:
 
         kwargs = {name: raw[alias] for name, alias in aliases.items() if alias in raw}
         return rt(**kwargs)  # type: ignore[return-value]
+
+
+@dataclass
+class PreLoginResponse:
+    salt: str = Field(api_alias="s", default=None)
+
+
+class PreLogin(BaseCommand[PreLoginResponse], name="us0"):
+    email: str = Field(api_alias="user")
+
+
+@dataclass
+class LoginResponse:
+    master_key: str = Field(api_alias="k")
+    """Master key, encrypted with the password key"""
+    private_key: str = Field(api_alias="privk")
+    """RSA private key, encrypted with the master key"""
+    encrypted_sid: str = Field(api_alias="csid")
+    """Session ID, encrypted with the RSA public key"""
+    user_handle: str = Field(api_alias="u")
+
+
+class Login(BaseCommand[LoginResponse], name="us"):
+    email: str = Field(api_alias="user")
+    user_handle: str = Field(api_alias="uh")
+    mfa: str | None = None

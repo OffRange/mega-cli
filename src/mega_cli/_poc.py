@@ -14,13 +14,12 @@ import json
 import logging
 import math
 import os
-from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
-from mega_cli.api import BaseCommand, Field, MegaClient
+from mega_cli.api import BaseCommand, Login, MegaClient, PreLogin
 
 SID_LENGTH = 43
 
@@ -30,32 +29,6 @@ logging.basicConfig(
 )
 
 log = logging.getLogger(__name__)
-
-
-@dataclass
-class PreLoginResponse:
-    salt: str = Field(api_alias="s", default=None)
-
-
-class PreLogin(BaseCommand[PreLoginResponse], name="us0"):
-    email: str = Field(api_alias="user")
-
-
-@dataclass
-class LoginResponse:
-    master_key: str = Field(api_alias="k")
-    """Master key, encrypted with the password key"""
-    private_key: str = Field(api_alias="privk")
-    """RSA private key, encrypted with the master key"""
-    encrypted_sid: str = Field(api_alias="csid")
-    """Session ID, encrypted with the RSA public key"""
-    user_handle: str = Field(api_alias="u")
-
-
-class Login(BaseCommand[LoginResponse], name="us"):
-    email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
-    mfa: str | None = None
 
 
 class UserData(BaseCommand, name="ug"):
