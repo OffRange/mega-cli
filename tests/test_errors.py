@@ -26,6 +26,7 @@ from mega_cli.session import (
     InsecureSessionFileError,
     KeyringTimeoutError,
     KeyringUnavailableError,
+    Session,
     SessionError,
     SessionNotFoundError,
 )
@@ -74,9 +75,17 @@ def raising(exc: BaseException) -> Callable[[], None]:
     return action
 
 
-def make_client(handler: Callable[[httpx2.Request], httpx2.Response], **kwargs: Any) -> MegaClient:
+def make_client(
+    handler: Callable[[httpx2.Request], httpx2.Response],
+    *,
+    sid: str | None = None,
+    **kwargs: Any,
+) -> MegaClient:
     http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(handler))
-    return MegaClient(http_client=http, sleep=lambda _: None, **kwargs)
+    client = MegaClient(http_client=http, sleep=lambda _: None, **kwargs)
+    if sid is not None:
+        client.session = Session(email="a@b.c", sid=sid, master_key=bytes(16))
+    return client
 
 
 def replying(reply: Any) -> Callable[[httpx2.Request], httpx2.Response]:
@@ -326,8 +335,7 @@ def test_login_failure_never_shows_secrets(verbose: bool) -> None:
     def action() -> None:
         password = SECRET_PASSWORD  # noqa: F841 - must not show up as a traceback local
         master_key = SECRET_KEY  # noqa: F841
-        with make_client(replying([MegaErrorCode.ENOENT])) as client:
-            client.sid = SECRET_SID
+        with make_client(replying([MegaErrorCode.ENOENT]), sid=SECRET_SID) as client:
             client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)
@@ -352,8 +360,7 @@ def test_login_failure_never_shows_secrets(verbose: bool) -> None:
 @pytest.mark.parametrize("verbose", [False, True])
 def test_protocol_error_never_shows_secrets(reply: Any, verbose: bool) -> None:
     def action() -> None:
-        with make_client(replying(reply)) as client:
-            client.sid = SECRET_SID
+        with make_client(replying(reply), sid=SECRET_SID) as client:
             client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)

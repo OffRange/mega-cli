@@ -14,6 +14,7 @@ from mega_cli.api.errors import (
     MegaProtocolError,
     MegaTransportError,
 )
+from mega_cli.session import Session as MegaSession
 
 BASE_URL = "https://test.example.mega"
 SECRET_SID = "SeCrEtSiD-do-not-log-0123456789abcdef"
@@ -56,11 +57,15 @@ def sleeps() -> list[float]:
 def make_client(sleeps: list[float]) -> Iterator[Callable[..., tuple[MegaClient, FakeServer]]]:
     clients: list[MegaClient] = []
 
-    def factory(*replies: Any, **kwargs: Any) -> tuple[MegaClient, FakeServer]:
+    def factory(
+        *replies: Any, sid: str | None = None, **kwargs: Any
+    ) -> tuple[MegaClient, FakeServer]:
         server = FakeServer(list(replies))
         http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(server))
         # Never really sleep: record the requested delays instead
         client = MegaClient(http_client=http, sleep=sleeps.append, **kwargs)
+        if sid is not None:
+            client.session = MegaSession(email="a@b.c", sid=sid, master_key=bytes(16))
         clients.append(client)
         return client, server
 
@@ -223,8 +228,7 @@ def test_invalid_config_rejected(kwargs: dict[str, Any], match: str) -> None:
 
 # --- secrets ----------------------------------------------------------------------------------
 def test_error_str_and_repr_hide_secrets(make_client: Callable[..., Any]) -> None:
-    client, _ = make_client([-9])
-    client.sid = SECRET_SID
+    client, _ = make_client([-9], sid=SECRET_SID)
     with pytest.raises(MegaApiError) as exc:
         client.request(Login(email="a@b.c", b64_auth_key=SECRET_UH))
 
@@ -237,8 +241,7 @@ def test_sid_never_logged(
     make_client: Callable[..., Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    client, _ = make_client(-3, [0])
-    client.sid = SECRET_SID
+    client, _ = make_client(-3, [0], sid=SECRET_SID)
     client.request(Ping())
 
     # httpx2's request log line must still be there, just without the sid
