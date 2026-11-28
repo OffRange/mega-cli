@@ -46,13 +46,12 @@ def _login(client: MegaClient, email: str, password: str) -> Session:
     if user_handle != resp.user_handle:
         raise SessionCheckError("User handle in the sid does not match the one MEGA returned")
 
-    client.session = session = Session(
+    return Session(
         email=email,
         sid=sid,
         master_key=master_key,
         user_handle=user_handle,
     )
-    return session
 
 
 def login_and_save(
@@ -60,4 +59,7 @@ def login_and_save(
 ) -> Session:
     session = _login(client, email, password)
     storage = (store or SessionStore()).save(session)
-    return dataclasses.replace(session, storage=storage)
+
+    # We update the "storage" field on session to match the actual storage
+    client.session = session = dataclasses.replace(session, storage=storage)
+    return session
