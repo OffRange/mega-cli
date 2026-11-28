@@ -44,10 +44,11 @@ def login(client: MegaClient, email: str, password: str) -> Session:
     if user_handle != resp.user_handle:
         raise SessionCheckError("User handle in the sid does not match the one MEGA returned")
 
-    return Session(
+    client.session = session = Session(
         email=email,
         sid=sid,
         master_key=master_key,
         user_handle=user_handle,
         storage=SessionStorage.FILE,  # TODO
     )
+    return session
