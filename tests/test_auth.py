@@ -8,7 +8,7 @@ import pytest
 
 from mega_cli.api import MegaClient
 from mega_cli.api.errors import MegaProtocolError, UnsupportedAccountVersionError
-from mega_cli.auth import login
+from mega_cli.auth import _login
 
 BASE_URL = "https://test.example.mega"
 
@@ -43,7 +43,7 @@ def client(server: FakeServer) -> Iterator[MegaClient]:
 def test_v1_account_is_rejected(client: MegaClient, server: FakeServer) -> None:
     server.replies.append([{"v": 1}])
     with pytest.raises(UnsupportedAccountVersionError):
-        login(client, "a@b.c", "password")
+        _login(client, "a@b.c", "password")
 
     assert server.commands == ["us0"]
 
@@ -60,7 +60,7 @@ def test_unexpected_prelogin_response_raises_protocol_error(
 ) -> None:
     server.replies.append([reply])
     with pytest.raises(MegaProtocolError, match=r"Unexpected us0 response"):
-        login(client, "a@b.c", "password")
+        _login(client, "a@b.c", "password")
 
     assert server.commands == ["us0"]
 
@@ -68,6 +68,6 @@ def test_unexpected_prelogin_response_raises_protocol_error(
 def test_email_is_normalized_before_prelogin(client: MegaClient, server: FakeServer) -> None:
     server.replies.append([{"v": 1}])
     with pytest.raises(UnsupportedAccountVersionError):
-        login(client, "  A@B.C ", "password")
+        _login(client, "  A@B.C ", "password")
 
     assert json.loads(server.requests[0].content) == [{"a": "us0", "user": "a@b.c"}]

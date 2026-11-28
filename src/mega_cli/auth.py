@@ -1,4 +1,6 @@
 # TODO: import from mega_cli.crypto once PR #18 is merged, then delete _crypto_shim.py
+import dataclasses
+
 from mega_cli._crypto_shim import (
     base64url_decode,
     decrypt_private_key,
@@ -12,14 +14,14 @@ from mega_cli.api.errors import (
     SessionCheckError,
     UnsupportedAccountVersionError,
 )
-from mega_cli.session import Session, SessionStorage
+from mega_cli.session import Session, SessionStore
 
 
 def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def login(client: MegaClient, email: str, password: str) -> Session:
+def _login(client: MegaClient, email: str, password: str) -> Session:
     email = _normalize_email(email)
 
     prelogin = client.request(PreLogin(email=email))
@@ -49,6 +51,13 @@ def login(client: MegaClient, email: str, password: str) -> Session:
         sid=sid,
         master_key=master_key,
         user_handle=user_handle,
-        storage=SessionStorage.FILE,  # TODO
     )
     return session
+
+
+def login_and_save(
+    client: MegaClient, email: str, password: str, *, store: SessionStore | None = None
+) -> Session:
+    session = _login(client, email, password)
+    storage = (store or SessionStore()).save(session)
+    return dataclasses.replace(session, storage=storage)
