@@ -18,6 +18,8 @@ from mega_cli.api.errors import (
     MegaErrorHandlerGroup,
     MegaProtocolError,
     MegaTransportError,
+    SessionCheckError,
+    UnsupportedAccountVersionError,
 )
 from mega_cli.cli.app import root
 from mega_cli.session import (
@@ -156,6 +158,22 @@ def test_unknown_error_code_shows_the_code() -> None:
 
     assert result.exit_code == ExitCode.GENERAL
     assert error_lines(result) == ["Error: MEGA returned an unknown error code: -999."]
+
+
+def test_v1_account_is_auth_error() -> None:
+    result = run(raising(UnsupportedAccountVersionError("v1 accounts are not supported")))
+
+    assert result.exit_code == ExitCode.AUTH
+    assert error_lines(result) == [
+        "Error: This account uses an old login version (v1) that mega-cli does not support."
+    ]
+
+
+def test_session_check_failure_is_unexpected_response() -> None:
+    result = run(raising(SessionCheckError("mismatch")))
+
+    assert result.exit_code == ExitCode.GENERAL
+    assert error_lines(result) == ["Error: MEGA sent an unexpected response."]
 
 
 def test_enoent_on_login_means_wrong_credentials() -> None:

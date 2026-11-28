@@ -86,6 +86,18 @@ class MegaProtocolError(MegaClientError):
     """Exception for the client's protocol layer"""
 
 
+class SessionCheckError(MegaProtocolError):
+    """The user handle in the decrypted sid does not match the one MEGA returned"""
+
+
+class AuthError(MegaClientError):
+    """Base exception for login failures detected by the client"""
+
+
+class UnsupportedAccountVersionError(AuthError):
+    """The account uses a login version this CLI does not support (v1)"""
+
+
 class MegaApiError(MegaClientError):
     """Exception for MEGA specific errors"""
 
@@ -220,6 +232,12 @@ def _describe_mega_client_error(e: MegaClientError) -> UserError:
 
     elif isinstance(e, MegaTransportError):
         return UserError(f"{e}. Check your internet connection.", ExitCode.NETWORK)
+
+    elif isinstance(e, UnsupportedAccountVersionError):
+        return UserError(
+            f"This account uses an old login version (v1) that {CLI_NAME} does not support.",
+            ExitCode.AUTH,
+        )
 
     elif isinstance(e, MegaProtocolError):
         return UserError("MEGA sent an unexpected response.", ExitCode.GENERAL)
