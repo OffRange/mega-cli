@@ -14,8 +14,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, cast
 
-import keyring
-
 from mega_cli import CLI_NAME
 from mega_cli.config import config_dir
 
@@ -96,9 +94,12 @@ class SessionStore:
         self.directory = directory or config_dir()
         self.metadata_path = self.directory / "session.json"
         self.fallback_path = self.directory / "session.secrets.json"
-        self._keyring = (
-            keyring_backend if keyring_backend is not None else cast(KeyringBackend, keyring)
-        )
+        if keyring_backend is None:
+            # Imported lazily: loading keyring is slow, and it is only needed once a store exists
+            import keyring
+
+            keyring_backend = cast(KeyringBackend, keyring)
+        self._keyring = keyring_backend
         self._keyring_timeout = keyring_timeout
 
     def save(self, session: Session) -> SessionStorage:
