@@ -79,7 +79,8 @@ class BaseCommand[Response = Any]:
 
 @dataclass
 class PreLoginResponse:
-    salt: str = Field(api_alias="s", default=None)
+    version: int = Field(api_alias="v")
+    salt: str | None = Field(api_alias="s", default=None)
 
 
 class PreLogin(BaseCommand[PreLoginResponse], name="us0"):

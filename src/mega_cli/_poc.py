@@ -90,6 +90,7 @@ def byte_length(n: int) -> int:
 def main() -> None:
     with MegaClient() as api:
         salt = api.request(PreLogin(email=EMAIL)).salt
+        assert salt is not None, "v1 accounts are not supported"
         salt = base64.urlsafe_b64decode(salt + "=" * (-len(salt) % 4))
 
         kdf = PBKDF2HMAC(hashes.SHA512(), 32, salt, 100_000)
