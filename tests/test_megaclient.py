@@ -26,7 +26,7 @@ class Ping(BaseCommand, name="ping"):
 
 class Login(BaseCommand, name="us"):
     email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
+    b64_auth_key: str = Field(api_alias="uh")
 
 
 @dataclass
@@ -81,7 +81,7 @@ def test_request_id_increments_per_call(make_client: Callable[..., Any]) -> None
 
 def test_body_is_command_array(make_client: Callable[..., Any]) -> None:
     client, server = make_client([0])
-    client.request(Login(email="a@b.c", user_handle="uh"))
+    client.request(Login(email="a@b.c", b64_auth_key="uh"))
 
     assert json.loads(server.requests[0].content) == [{"a": "us", "user": "a@b.c", "uh": "uh"}]
 
@@ -226,7 +226,7 @@ def test_error_str_and_repr_hide_secrets(make_client: Callable[..., Any]) -> Non
     client, _ = make_client([-9])
     client.sid = SECRET_SID
     with pytest.raises(MegaApiError) as exc:
-        client.request(Login(email="a@b.c", user_handle=SECRET_UH))
+        client.request(Login(email="a@b.c", b64_auth_key=SECRET_UH))
 
     for text in (str(exc.value), repr(exc.value)):
         assert SECRET_UH not in text

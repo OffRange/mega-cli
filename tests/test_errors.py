@@ -49,7 +49,7 @@ class LoginResponse:
 
 class Login(BaseCommand[LoginResponse], name="us"):
     email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
+    b64_auth_key: str = Field(api_alias="uh")
 
 
 def make_app(action: Callable[[], None]) -> typer.Typer:
@@ -310,7 +310,7 @@ def test_login_failure_never_shows_secrets(verbose: bool) -> None:
         master_key = SECRET_KEY  # noqa: F841
         with make_client(replying([MegaErrorCode.ENOENT])) as client:
             client.sid = SECRET_SID
-            client.request(Login(email="user@example.com", user_handle=SECRET_UH))
+            client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)
 
@@ -336,7 +336,7 @@ def test_protocol_error_never_shows_secrets(reply: Any, verbose: bool) -> None:
     def action() -> None:
         with make_client(replying(reply)) as client:
             client.sid = SECRET_SID
-            client.request(Login(email="user@example.com", user_handle=SECRET_UH))
+            client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)
 

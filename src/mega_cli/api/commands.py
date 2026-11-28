@@ -99,5 +99,5 @@ class LoginResponse:
 
 class Login(BaseCommand[LoginResponse], name="us"):
     email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
+    b64_auth_key: str = Field(api_alias="uh")
     mfa: str | None = None

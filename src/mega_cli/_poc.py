@@ -96,9 +96,9 @@ def main() -> None:
         key = kdf.derive(PASSWORD.encode("utf-8"))
         password_key = key[:16]
         auth_key = key[16:]
-        user_handle = base64.urlsafe_b64encode(auth_key).rstrip(b"=").decode()
+        b64_auth_key = base64.urlsafe_b64encode(auth_key).rstrip(b"=").decode()
 
-        resp = api.request(Login(email=EMAIL, user_handle=user_handle))
+        resp = api.request(Login(email=EMAIL, b64_auth_key=b64_auth_key))
         cipher = Cipher(algorithms.AES128(password_key), modes.ECB()).decryptor()
         master_key = cipher.update(b64dec(resp.master_key)) + cipher.finalize()
 
