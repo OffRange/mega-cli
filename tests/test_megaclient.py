@@ -91,6 +91,16 @@ def test_body_is_command_array(make_client: Callable[..., Any]) -> None:
     assert json.loads(server.requests[0].content) == [{"a": "us", "user": "a@b.c", "uh": "uh"}]
 
 
+def test_sid_is_sent_only_with_a_session(make_client: Callable[..., Any]) -> None:
+    client, server = make_client([0], [0])
+    client.request(Ping())
+    client.session = MegaSession(email="a@b.c", sid=SECRET_SID, master_key=bytes(16))
+    client.request(Ping())
+
+    assert "sid" not in server.requests[0].url.params
+    assert server.requests[1].url.params["sid"] == SECRET_SID
+
+
 # --- error codes ------------------------------------------------------------------------------
 def test_error_code_as_whole_response_raises(make_client: Callable[..., Any]) -> None:
     client, _ = make_client(MegaErrorCode.EARGS)  # -3
