@@ -66,10 +66,12 @@ def main() -> None:
     password = os.environ["PASSWORD"]
 
     with MegaClient() as api:
+        # Pre-login to get the salt and derive the password key.
         prelogin = api.request(PreLogin(email=email))
         salt = base64url_decode(prelogin.salt)
         login_keys = derive_v2_login_keys(password, salt)
 
+        # Perform the login and decrypt the session ID.
         response = api.request(Login(email=email, user_handle=login_keys.user_hash))
         master_key = unwrap_key(base64url_decode(response.master_key), login_keys.password_key)
         private_key = decrypt_private_key(response.private_key, master_key)
@@ -77,6 +79,8 @@ def main() -> None:
 
         # Verify the expected user handle without exposing session material.
         sid_bytes = base64url_decode(sid)
+
+        # check handle
         if (
             len(sid_bytes) != 43
             or sid_bytes[16:27].decode("ascii", "replace") != response.user_handle
@@ -84,6 +88,7 @@ def main() -> None:
             raise SystemExit("Session check failed: wrong password or unexpected server response.")
 
         api.sid = sid
+
         user_data = api.request(UserData())
         print(json.dumps(user_data, indent=2))
 

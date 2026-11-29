@@ -35,52 +35,52 @@ class MegaPrivateKey:
     q: int = field(repr=False)
     d: int = field(repr=False)
 
-    def __repr__(self) -> str:
-        return "MegaPrivateKey(<redacted>)"
-
 
 def parse_mpis(data: bytes, count: int) -> tuple[int, ...]:
-    """Decode exactly *count* big-endian, bit-length-prefixed MEGA MPIs.
-
-    The AES-decrypted private key may have up to 15 zero padding bytes.
+    """Decode *count* MEGA MPIs: a 2-byte big-endian bit count, then the value.
+    MEGA writes the byte length * 8 as the bit count, so it only determines the byte length.
+    Based on https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L1283
     """
-    offset = 0
+    if count < 1:
+        raise ValueError("MPI count must be a positive integer")
     values: list[int] = []
-    for index in range(count):
-        if len(data) - offset < 2:
-            raise MPIFormatError(f"truncated MPI {index + 1} header")
-        bits = int.from_bytes(data[offset : offset + 2], "big")
+    offset = 0
+    for index in range(1, count + 1):
+        if offset + 2 > len(data):
+            raise MPIFormatError(f"truncated MPI {index} header")
+        byte_count = (int.from_bytes(data[offset : offset + 2], "big") + 7) // 8
         offset += 2
-        byte_count = (bits + 7) // 8
-        if len(data) - offset < byte_count:
-            raise MPIFormatError(f"truncated MPI {index + 1} value")
-        value = int.from_bytes(data[offset : offset + byte_count], "big")
+        if offset + byte_count > len(data):
+            raise MPIFormatError(f"truncated MPI {index} value")
+        values.append(int.from_bytes(data[offset : offset + byte_count], "big"))
         offset += byte_count
-        if value.bit_length() != bits:
-            raise MPIFormatError(f"invalid MPI {index + 1} bit length")
-        values.append(value)
-
-    trailing = data[offset:]
-    if len(trailing) >= 16 or any(trailing):
-        raise MPIFormatError("unexpected nonzero or excessive MPI trailing data")
+    if len(data) - offset >= 16:
+        raise MPIFormatError("too much data after the last MPI")
     return tuple(values)
 
 
 def decrypt_private_key(encrypted_privk: str, master_key: bytes) -> MegaPrivateKey:
-    """Decrypt API `privk` (base64url AES-ECB ciphertext) and parse p, q, d, u.
-
-    u is intentionally parsed but not interpreted; p, q and d suffice.
-    """
+    """Decrypt API `privk` (base64url AES-ECB ciphertext) and parse p, q, d, u."""
     try:
         plaintext = unwrap_key(base64url_decode(encrypted_privk), master_key)
-        p, q, d, _u = parse_mpis(plaintext, 4)
+        p, q, d, u = parse_mpis(plaintext, 4)
     except (ValueError, TypeError) as exc:
         raise PrivateKeyError("invalid encrypted MEGA private key") from exc
-    if p <= 1 or q <= 1 or p == q or d <= 0:
+    # Matches AsymmCipher::isvalid in the MEGA SDK: detects a corrupted key blob
+    # and blocks an API-exploitable RSA oracle.
+    # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L1326-L1354
+    if (
+        d.bit_length() <= 2000
+        or p.bit_length() <= 1000
+        or q.bit_length() <= 1000
+        or u.bit_length() <= 1000
+        or u != pow(p, -1, q)
+    ):
         raise PrivateKeyError("invalid RSA private key components")
     return MegaPrivateKey(p=p, q=q, d=d)
 
 
+# also used in test_rsa.py to avoid private attribute access
 def _byte_length(n: int) -> int:
     return (n.bit_length() + 7) // 8
 
@@ -91,11 +91,11 @@ def decrypt_session_id(encrypted_csid: str, private_key: MegaPrivateKey) -> str:
     Protocol width is reconstructed before slicing, preserving leading zeroes.
     """
     try:
-        (ciphertext,) = parse_mpis(base64url_decode(encrypted_csid), 1)
+        (cipher,) = parse_mpis(base64url_decode(encrypted_csid), 1)
         n = private_key.p * private_key.q
-        if ciphertext >= n:
+        if cipher >= n:
             raise SessionDecryptionError("RSA ciphertext is outside the modulus")
-        plaintext_int = pow(ciphertext, private_key.d, n)
+        plaintext_int = pow(cipher, private_key.d, n)
         # The -2 is MEGA's legacy RSA decoding width convention.
         width = max(
             _byte_length(private_key.p) + _byte_length(private_key.q) - 2,
