@@ -28,16 +28,15 @@ class UserData(BaseCommand, name="ug"):
     v: int = 1
 
 
-EMAIL = os.environ["EMAIL"]
-PASSWORD = os.environ["PASSWORD"]
-
-
 def main() -> None:
-    with MegaClient() as api:
-        auth.login_and_save(api, EMAIL, PASSWORD)
+    email = os.environ["EMAIL"]
+    password = os.environ["PASSWORD"]
 
-        resp = api.request(UserData())
-        print(json.dumps(resp, indent=2))
+    with MegaClient() as api:
+        auth.login_and_save(api, email, password)
+
+        user_data = api.request(UserData())
+        print(json.dumps(user_data, indent=2))
 
 
 if __name__ == "__main__":
