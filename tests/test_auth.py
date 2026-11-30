@@ -141,10 +141,10 @@ def v2_login() -> LoginFixture:
     derived = hashlib.pbkdf2_hmac("sha512", PASSWORD.encode(), salt, 100_000, dklen=32)
     password_key, auth_key = derived[:16], derived[16:]
 
-    private = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     numbers = private.private_numbers()
     p, q, d = numbers.p, numbers.q, numbers.d
-    u = pow(q, -1, p)
+    u = pow(p, -1, q)
 
     privk_plain = _mpi(p) + _mpi(q) + _mpi(d) + _mpi(u)
     privk_plain += bytes(-len(privk_plain) % 16)

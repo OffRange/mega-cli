@@ -1,18 +1,18 @@
 # TODO: import from mega_cli.crypto once PR #18 is merged, then delete _crypto_shim.py
 import dataclasses
 
-from mega_cli._crypto_shim import (
-    base64url_decode,
-    decrypt_private_key,
-    decrypt_session_id,
-    derive_v2_login_keys,
-    unwrap_key,
-)
 from mega_cli.api import Login, MegaClient, PreLogin
 from mega_cli.api.errors import (
     MegaProtocolError,
     SessionCheckError,
     UnsupportedAccountVersionError,
+)
+from mega_cli.crypto import (
+    base64url_decode,
+    decrypt_private_key,
+    decrypt_session_id,
+    derive_v2_login_keys,
+    unwrap_key,
 )
 from mega_cli.session import Session, SessionStore
 
