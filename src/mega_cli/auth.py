@@ -1,4 +1,3 @@
-# TODO: import from mega_cli.crypto once PR #18 is merged, then delete _crypto_shim.py
 import dataclasses
 
 from mega_cli.api import Login, MegaClient, PreLogin
