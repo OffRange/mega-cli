@@ -22,13 +22,13 @@ from mega_cli.crypto.rsa import _byte_length
 
 def encode_mpi(value: int) -> bytes:
     """Test-only MPI encoder in MEGA's format: header is the byte length * 8."""
-    byte_count = _byte_length(value.bit_length())
+    byte_count = _byte_length(value)
     return (byte_count * 8).to_bytes(2, "big") + value.to_bytes(byte_count, "big")
 
 
 @pytest.fixture(scope="module")
 def key_numbers() -> rsa.RSAPrivateNumbers:
-    private = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     return private.private_numbers()
 
 

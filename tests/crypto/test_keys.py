@@ -4,7 +4,6 @@ from mega_cli.crypto.encoding import base64url_decode
 from mega_cli.crypto.keys import derive_v2_login_keys, unwrap_key, wrap_key
 
 
-# class TestAesWrapping:
 def test_nist_aes128_ecb_known_answer() -> None:
     key = bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c")
     plain = bytes.fromhex("6bc1bee22e409f96e93d7e117393172a")
@@ -31,7 +30,6 @@ def test_rejects_invalid_lengths(data: bytes, key: bytes) -> None:
         unwrap_key(data, key)
 
 
-# class TestV2Derivation:
 def test_independently_calculated_openssl_vector() -> None:
     expected = bytes.fromhex("148d4da378346638841b2b47f90f79579febf1e5838ffcb0e8e21ab300236b01")
     result = derive_v2_login_keys("correct horse battery staple", b"0123456789abcdef")
