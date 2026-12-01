@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from mega_cli.api import BaseCommand, Field
+from mega_cli.api import BaseCommand, Field, PreLogin, PreLoginResponse
 from mega_cli.api.errors import MegaProtocolError
 
 
@@ -59,3 +59,19 @@ def test_long_secret_does_not_leak_partially() -> None:
         Foo.parse_response({"privk": long_secret})
 
     assert "A" * 20 not in str(exc.value)
+
+
+# --- us0 (PreLogin) ---------------------------------------------------------------------------
+def test_prelogin_v2_response_has_version_and_salt() -> None:
+    assert PreLogin.parse_response({"v": 2, "s": "c2FsdA"}) == PreLoginResponse(
+        version=2, salt="c2FsdA"
+    )
+
+
+def test_prelogin_v1_response_has_no_salt() -> None:
+    assert PreLogin.parse_response({"v": 1}) == PreLoginResponse(version=1, salt=None)
+
+
+def test_prelogin_response_without_version_raises_protocol_error() -> None:
+    with pytest.raises(MegaProtocolError, match=r"'us0'.*missing required fields \['v'\]"):
+        PreLogin.parse_response({"s": "c2FsdA"})

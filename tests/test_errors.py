@@ -18,12 +18,15 @@ from mega_cli.api.errors import (
     MegaErrorHandlerGroup,
     MegaProtocolError,
     MegaTransportError,
+    SessionCheckError,
+    UnsupportedAccountVersionError,
 )
 from mega_cli.cli.app import root
 from mega_cli.session import (
     InsecureSessionFileError,
     KeyringTimeoutError,
     KeyringUnavailableError,
+    Session,
     SessionError,
     SessionNotFoundError,
 )
@@ -49,7 +52,7 @@ class LoginResponse:
 
 class Login(BaseCommand[LoginResponse], name="us"):
     email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
+    b64_auth_key: str = Field(api_alias="uh")
 
 
 def make_app(action: Callable[[], None]) -> typer.Typer:
@@ -72,9 +75,17 @@ def raising(exc: BaseException) -> Callable[[], None]:
     return action
 
 
-def make_client(handler: Callable[[httpx2.Request], httpx2.Response], **kwargs: Any) -> MegaClient:
+def make_client(
+    handler: Callable[[httpx2.Request], httpx2.Response],
+    *,
+    sid: str | None = None,
+    **kwargs: Any,
+) -> MegaClient:
     http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(handler))
-    return MegaClient(http_client=http, sleep=lambda _: None, **kwargs)
+    client = MegaClient(http_client=http, sleep=lambda _: None, **kwargs)
+    if sid is not None:
+        client.session = Session(email="a@b.c", sid=sid, master_key=bytes(16))
+    return client
 
 
 def replying(reply: Any) -> Callable[[httpx2.Request], httpx2.Response]:
@@ -156,6 +167,22 @@ def test_unknown_error_code_shows_the_code() -> None:
 
     assert result.exit_code == ExitCode.GENERAL
     assert error_lines(result) == ["Error: MEGA returned an unknown error code: -999."]
+
+
+def test_v1_account_is_auth_error() -> None:
+    result = run(raising(UnsupportedAccountVersionError("v1 accounts are not supported")))
+
+    assert result.exit_code == ExitCode.AUTH
+    assert error_lines(result) == [
+        "Error: This account uses an old login version (v1) that mega-cli does not support."
+    ]
+
+
+def test_session_check_failure_is_unexpected_response() -> None:
+    result = run(raising(SessionCheckError("mismatch")))
+
+    assert result.exit_code == ExitCode.GENERAL
+    assert error_lines(result) == ["Error: MEGA sent an unexpected response."]
 
 
 def test_enoent_on_login_means_wrong_credentials() -> None:
@@ -308,9 +335,8 @@ def test_login_failure_never_shows_secrets(verbose: bool) -> None:
     def action() -> None:
         password = SECRET_PASSWORD  # noqa: F841 - must not show up as a traceback local
         master_key = SECRET_KEY  # noqa: F841
-        with make_client(replying([MegaErrorCode.ENOENT])) as client:
-            client.sid = SECRET_SID
-            client.request(Login(email="user@example.com", user_handle=SECRET_UH))
+        with make_client(replying([MegaErrorCode.ENOENT]), sid=SECRET_SID) as client:
+            client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)
 
@@ -334,9 +360,8 @@ def test_login_failure_never_shows_secrets(verbose: bool) -> None:
 @pytest.mark.parametrize("verbose", [False, True])
 def test_protocol_error_never_shows_secrets(reply: Any, verbose: bool) -> None:
     def action() -> None:
-        with make_client(replying(reply)) as client:
-            client.sid = SECRET_SID
-            client.request(Login(email="user@example.com", user_handle=SECRET_UH))
+        with make_client(replying(reply), sid=SECRET_SID) as client:
+            client.request(Login(email="user@example.com", b64_auth_key=SECRET_UH))
 
     result = run(action, verbose=verbose)
 

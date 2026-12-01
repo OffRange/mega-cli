@@ -19,6 +19,7 @@ from mega_cli.api.errors import (
     command_labels,
 )
 from mega_cli.logging import install_sid_redaction
+from mega_cli.session import Session
 
 log = logging.getLogger(__name__)
 install_sid_redaction()
@@ -79,16 +80,20 @@ class MegaClient:
         # The request id only has to be unique per session. So we take a random one so two CLI calls dont reuse one
         self._seq = secrets.randbelow(2**32)
 
-        self._sid: str | None = None
-        """Session ID, set after login"""
+        self._session: Session | None = None
+        """Session, set after login"""
 
     @property
     def sid(self) -> str | None:
-        return self._sid
+        return self._session.sid if self._session is not None else None
 
-    @sid.setter
-    def sid(self, value: str | None) -> None:
-        self._sid = value
+    @property
+    def session(self) -> Session | None:
+        return self._session
+
+    @session.setter
+    def session(self, value: Session | None) -> None:
+        self._session = value
 
     def close(self) -> None:
         if self._owns_transport:
@@ -140,8 +145,9 @@ class MegaClient:
 
     def _params(self) -> dict[str, str]:
         params = {"id": str(self._seq)}
-        if self._sid:
-            params["sid"] = self._sid
+        sid = self.sid
+        if sid:
+            params["sid"] = sid
 
         return params
 

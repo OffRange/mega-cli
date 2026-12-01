@@ -14,6 +14,7 @@ from mega_cli.api.errors import (
     MegaProtocolError,
     MegaTransportError,
 )
+from mega_cli.session import Session as MegaSession
 
 BASE_URL = "https://test.example.mega"
 SECRET_SID = "SeCrEtSiD-do-not-log-0123456789abcdef"
@@ -26,7 +27,7 @@ class Ping(BaseCommand, name="ping"):
 
 class Login(BaseCommand, name="us"):
     email: str = Field(api_alias="user")
-    user_handle: str = Field(api_alias="uh")
+    b64_auth_key: str = Field(api_alias="uh")
 
 
 @dataclass
@@ -56,11 +57,15 @@ def sleeps() -> list[float]:
 def make_client(sleeps: list[float]) -> Iterator[Callable[..., tuple[MegaClient, FakeServer]]]:
     clients: list[MegaClient] = []
 
-    def factory(*replies: Any, **kwargs: Any) -> tuple[MegaClient, FakeServer]:
+    def factory(
+        *replies: Any, sid: str | None = None, **kwargs: Any
+    ) -> tuple[MegaClient, FakeServer]:
         server = FakeServer(list(replies))
         http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(server))
         # Never really sleep: record the requested delays instead
         client = MegaClient(http_client=http, sleep=sleeps.append, **kwargs)
+        if sid is not None:
+            client.session = MegaSession(email="a@b.c", sid=sid, master_key=bytes(16))
         clients.append(client)
         return client, server
 
@@ -81,9 +86,19 @@ def test_request_id_increments_per_call(make_client: Callable[..., Any]) -> None
 
 def test_body_is_command_array(make_client: Callable[..., Any]) -> None:
     client, server = make_client([0])
-    client.request(Login(email="a@b.c", user_handle="uh"))
+    client.request(Login(email="a@b.c", b64_auth_key="uh"))
 
     assert json.loads(server.requests[0].content) == [{"a": "us", "user": "a@b.c", "uh": "uh"}]
+
+
+def test_sid_is_sent_only_with_a_session(make_client: Callable[..., Any]) -> None:
+    client, server = make_client([0], [0])
+    client.request(Ping())
+    client.session = MegaSession(email="a@b.c", sid=SECRET_SID, master_key=bytes(16))
+    client.request(Ping())
+
+    assert "sid" not in server.requests[0].url.params
+    assert server.requests[1].url.params["sid"] == SECRET_SID
 
 
 # --- error codes ------------------------------------------------------------------------------
@@ -223,10 +238,9 @@ def test_invalid_config_rejected(kwargs: dict[str, Any], match: str) -> None:
 
 # --- secrets ----------------------------------------------------------------------------------
 def test_error_str_and_repr_hide_secrets(make_client: Callable[..., Any]) -> None:
-    client, _ = make_client([-9])
-    client.sid = SECRET_SID
+    client, _ = make_client([-9], sid=SECRET_SID)
     with pytest.raises(MegaApiError) as exc:
-        client.request(Login(email="a@b.c", user_handle=SECRET_UH))
+        client.request(Login(email="a@b.c", b64_auth_key=SECRET_UH))
 
     for text in (str(exc.value), repr(exc.value)):
         assert SECRET_UH not in text
@@ -237,8 +251,7 @@ def test_sid_never_logged(
     make_client: Callable[..., Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    client, _ = make_client(-3, [0])
-    client.sid = SECRET_SID
+    client, _ = make_client(-3, [0], sid=SECRET_SID)
     client.request(Ping())
 
     # httpx2's request log line must still be there, just without the sid
