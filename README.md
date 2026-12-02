@@ -80,6 +80,10 @@ mega-cli                 # in der aktivierten venv
 python -m mega_cli       # alternativ
 ```
 
+`uv run mega-cli login user@example.com` meldet dich an und speichert die Session.
+Ohne E-Mail fragt die CLI danach. Die Passworteingabe bleibt verborgen.
+Mit `uv run mega-cli logout` beendest du die Session und entfernst die lokal gespeicherten Zugangsdaten.
+
 ### Exit-Codes
 
 Bei Fehlern gibt `mega-cli` eine einzeilige Meldung auf stderr aus und beendet sich mit einem der folgenden

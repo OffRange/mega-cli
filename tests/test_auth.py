@@ -12,6 +12,7 @@ import httpx2
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from typer.testing import CliRunner
 
 from mega_cli import auth
 from mega_cli.api import BaseCommand, Login, MegaClient
@@ -23,6 +24,8 @@ from mega_cli.api.errors import (
     UnsupportedAccountVersionError,
 )
 from mega_cli.auth import _login, login_and_save
+from mega_cli.cli import app
+from mega_cli.cli import auth as cli_auth
 from mega_cli.session import Session, SessionStorage, SessionStore
 
 BASE_URL = "https://test.example.mega"
@@ -175,6 +178,51 @@ def v2_login() -> LoginFixture:
 def fake_login(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip the network and crypto: ``_login`` succeeds with ``SESSION``."""
     monkeypatch.setattr(auth, "_login", lambda *_: SESSION)
+
+
+@pytest.fixture
+def cli_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: MegaClient) -> SessionStore:
+    store = SessionStore(tmp_path, keyring_backend=FakeKeyring())
+    monkeypatch.setattr(cli_auth, "SessionStore", lambda: store)
+    monkeypatch.setattr(cli_auth, "MegaClient", lambda **kwargs: client)
+    return store
+
+
+def test_cli_login_replaces_then_logs_out(
+    cli_store: SessionStore, server: FakeServer, v2_login: LoginFixture, client: MegaClient
+) -> None:
+    cli_store.save(SESSION)
+    server.replies.extend([[v2_login.us0_reply], [v2_login.us_reply], [0], [-1]])
+    runner = CliRunner()
+    result = runner.invoke(app, ["login"], input=f"{EMAIL}\n{PASSWORD}\n")
+    assert result.exit_code == 0, result.output
+    assert cli_auth.load_session(client, cli_store).sid == v2_login.sid
+    assert client.sid == v2_login.sid
+    assert server.requests[2].url.params["sid"] == SESSION.sid
+    assert all(secret not in result.output for secret in [PASSWORD, *v2_login.secrets])
+
+    result = runner.invoke(app, ["logout"])
+    assert result.exit_code == 0
+    assert server.requests[3].url.params["sid"] == v2_login.sid
+    assert server.commands == ["us0", "us", "sml", "sml"]
+    result = runner.invoke(app, ["logout"])
+    assert result.exit_code == 0
+    assert "not logged in" in result.output
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_cli_failed_login_preserves_session(
+    cli_store: SessionStore, server: FakeServer, v2_login: LoginFixture, version: int
+) -> None:
+    cli_store.save(SESSION)
+    server.replies.extend([[{"v": 1}]] if version == 1 else [[v2_login.us0_reply], [-9]])
+    result = CliRunner().invoke(app, ["login", EMAIL], input="wrong-password\n")
+    assert result.exit_code == 3
+    assert len(result.output.split("Error: ")) == 2
+    assert "Traceback" not in result.output
+    assert "wrong-password" not in result.output
+    assert cli_store.load().sid == SESSION.sid
+    assert "sml" not in server.commands
 
 
 # --- pre-login version checks -----------------------------------------------------------------

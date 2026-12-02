@@ -10,6 +10,7 @@ from rich.logging import RichHandler
 
 from mega_cli import CLI_NAME, __version__
 from mega_cli.api.errors import VERBOSE_KEY, MegaErrorHandlerGroup
+from mega_cli.cli.auth import login, logout
 
 app = typer.Typer(
     cls=MegaErrorHandlerGroup,
@@ -60,6 +61,10 @@ def root(
 ) -> None:
     ctx.meta[VERBOSE_KEY] = verbose
     _setup_logger(verbose)
+
+
+app.command()(login)
+app.command()(logout)
 
 
 def main() -> None:
