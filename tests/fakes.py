@@ -1,11 +1,16 @@
 """Test doubles shared across the test suite."""
 
+import base64
+import hashlib
 import json
+import random
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx2
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 
 class FakeKeyring:
@@ -85,3 +90,89 @@ class FakeServer:
     @property
     def ids(self) -> list[str | None]:
         return [req.url.params.get("id") for req in self.requests]
+
+
+# --- v2 login ---------------------------------------------------------------------------------
+# Built straight from hashlib/cryptography, independent of the code under test, the way MEGA's
+# server would: known password and salt, a fresh test RSA key, and a sid carrying the user handle.
+PASSWORD = "correct horse battery staple"
+EMAIL = "user@example.com"
+USER_HANDLE = "AbCdEfGhIjK"  # 11 characters, stored in bytes 16..27 of the sid
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _aes_ecb_encrypt(data: bytes, key: bytes) -> bytes:
+    encryptor = Cipher(algorithms.AES128(key), modes.ECB()).encryptor()
+    return encryptor.update(data) + encryptor.finalize()
+
+
+def _mpi(value: int) -> bytes:
+    """MEGA MPI: 2-byte big-endian bit length, then the value bytes."""
+    bits = value.bit_length()
+    return bits.to_bytes(2, "big") + value.to_bytes((bits + 7) // 8, "big")
+
+
+def _byte_length(value: int) -> int:
+    return (value.bit_length() + 7) // 8
+
+
+@dataclass(frozen=True)
+class LoginFixture:
+    password: str
+    email: str
+    password_key: bytes
+    user_hash: str
+    master_key: bytes
+    sid: str
+    us0_reply: dict[str, Any]
+    us_reply: dict[str, Any]
+
+    @property
+    def secrets(self) -> list[str]:
+        """Every form in which a secret could end up in a log line."""
+        values = [self.password, self.user_hash, self.sid, self.us_reply["k"]]
+        for key in (self.password_key, self.master_key):
+            values += [key.hex(), _b64(key), base64.b64encode(key).decode(), repr(key)]
+        return values
+
+
+def build_v2_login() -> LoginFixture:
+    """A v2 account's ``us0`` and ``us`` replies, built as MEGA's server would."""
+    rng = random.Random(7)
+    salt = rng.randbytes(32)
+    master_key = rng.randbytes(16)
+
+    derived = hashlib.pbkdf2_hmac("sha512", PASSWORD.encode(), salt, 100_000, dklen=32)
+    password_key, auth_key = derived[:16], derived[16:]
+
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    numbers = private.private_numbers()
+    p, q, d = numbers.p, numbers.q, numbers.d
+    u = pow(p, -1, q)
+
+    privk_plain = _mpi(p) + _mpi(q) + _mpi(d) + _mpi(u)
+    privk_plain += bytes(-len(privk_plain) % 16)
+
+    sid = rng.randbytes(16) + USER_HANDLE.encode("ascii") + rng.randbytes(16)
+    width = _byte_length(p) + _byte_length(q) - 2
+    message = int.from_bytes(sid + rng.randbytes(width - len(sid)), "big")
+    csid = pow(message, numbers.public_numbers.e, numbers.public_numbers.n)
+
+    return LoginFixture(
+        password=PASSWORD,
+        email=EMAIL,
+        password_key=password_key,
+        user_hash=_b64(auth_key),
+        master_key=master_key,
+        sid=_b64(sid),
+        us0_reply={"v": 2, "s": _b64(salt)},
+        us_reply={
+            "k": _b64(_aes_ecb_encrypt(master_key, password_key)),
+            "privk": _b64(_aes_ecb_encrypt(privk_plain, master_key)),
+            "csid": _b64(_mpi(csid)),
+            "u": USER_HANDLE,
+        },
+    )

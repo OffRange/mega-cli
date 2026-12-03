@@ -4,7 +4,7 @@ import httpx2
 import pytest
 
 from mega_cli.api import MegaClient
-from tests.fakes import FakeKeyring, FakeServer
+from tests.fakes import FakeKeyring, FakeServer, LoginFixture, build_v2_login
 
 BASE_URL = "https://test.example.mega"
 
@@ -25,3 +25,9 @@ def client(server: FakeServer) -> Iterator[MegaClient]:
 @pytest.fixture
 def keyring_backend() -> FakeKeyring:
     return FakeKeyring()
+
+
+@pytest.fixture(scope="session")
+def v2_login() -> LoginFixture:
+    """Generating the RSA key is slow, so the whole run shares one."""
+    return build_v2_login()
