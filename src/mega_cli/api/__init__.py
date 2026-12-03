@@ -3,6 +3,7 @@ from mega_cli.api.commands import (
     Field,
     Login,
     LoginResponse,
+    Logout,
     PreLogin,
     PreLoginResponse,
 )
@@ -16,4 +17,5 @@ __all__ = [
     "PreLoginResponse",
     "Login",
     "LoginResponse",
+    "Logout",
 ]
