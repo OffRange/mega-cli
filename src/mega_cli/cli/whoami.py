@@ -1,7 +1,5 @@
 from typing import cast
 
-import typer
-
 from mega_cli import CLI_NAME
 from mega_cli.api import MegaClient
 from mega_cli.api.commands import (
@@ -13,7 +11,8 @@ from mega_cli.api.commands import (
 )
 from mega_cli.api.errors import MegaApiError
 from mega_cli.cli import output
-from mega_cli.session import SessionError, SessionNotFoundError, SessionStorage, SessionStore
+from mega_cli.cli.auth import load_session
+from mega_cli.session import SessionStorage, SessionStore
 
 _AUTH_VERSIONS = {1: "v1 (legacy)", 2: "v2 (PBKDF2)"}
 _BIZ_STATUSES = {-1: "Expired", 0: "Inactive", 1: "Active", 2: "Grace period"}
@@ -75,12 +74,7 @@ def whoami() -> None:
     store = SessionStore()
 
     with MegaClient(max_retries=0) as client:
-        try:
-            session = store.load()
-            client.session = session
-        except (SessionNotFoundError, SessionError):
-            typer.echo("You are not logged in.")
-            return
+        session = load_session(client, store)
 
         raw_user, raw_quota = client.request_batch([UserData(), UserQuota(pro=1)])
         if isinstance(raw_user, MegaApiError):

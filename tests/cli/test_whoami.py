@@ -8,6 +8,7 @@ from mega_cli import CLI_NAME
 from mega_cli.api import MegaClient
 from mega_cli.api.errors import ExitCode
 from mega_cli.cli import app, output
+from mega_cli.cli import auth as cli_auth
 from mega_cli.cli import whoami as cli_whoami
 from mega_cli.session import Session, SessionStore
 from tests.fakes import FakeKeyring, FakeServer
@@ -77,19 +78,36 @@ def fields_of(result: Result) -> dict[str, str]:
 @pytest.mark.usefixtures("store")
 def test_not_logged_in(server: FakeServer) -> None:
     result = CliRunner().invoke(app, ["whoami"])
-    assert result.exit_code == 0
+    assert result.exit_code == ExitCode.AUTH
     assert "You are not logged in." in result.output
+    assert f"{CLI_NAME} login" in result.output
     assert server.requests == []
 
 
-def test_unreadable_session_counts_as_not_logged_in(
-    store: SessionStore, server: FakeServer
+def test_not_logged_in_after_logout(
+    store: SessionStore, server: FakeServer, monkeypatch: pytest.MonkeyPatch, client: MegaClient
 ) -> None:
+    monkeypatch.setattr(cli_auth, "SessionStore", lambda: store)
+    monkeypatch.setattr(cli_auth, "MegaClient", lambda **kwargs: client)
+    store.save(SESSION)
+    server.replies.append([0])
+    runner = CliRunner()
+    assert runner.invoke(app, ["logout"]).exit_code == 0
+
+    result = runner.invoke(app, ["whoami"])
+    assert result.exit_code == ExitCode.AUTH
+    assert "You are not logged in." in result.output
+    assert f"{CLI_NAME} login" in result.output
+    assert server.commands == ["sml"]
+
+
+def test_unreadable_session_asks_to_log_in_again(store: SessionStore, server: FakeServer) -> None:
     store.save(SESSION)
     store.metadata_path.write_text("{")
     result = CliRunner().invoke(app, ["whoami"])
-    assert result.exit_code == 0
-    assert "You are not logged in." in result.output
+    assert result.exit_code == ExitCode.GENERAL
+    assert "The saved session could not be used" in result.output
+    assert f"{CLI_NAME} login" in result.output
     assert server.requests == []
 
 
