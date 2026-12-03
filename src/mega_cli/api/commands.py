@@ -102,3 +102,7 @@ class Login(BaseCommand[LoginResponse], name="us"):
     email: str = Field(api_alias="user")
     b64_auth_key: str = Field(api_alias="uh")
     mfa: str | None = None
+
+
+class Logout(BaseCommand[int], name="sml"):
+    pass

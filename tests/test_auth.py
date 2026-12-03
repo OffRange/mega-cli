@@ -181,8 +181,18 @@ def fake_login(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def cli_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: MegaClient) -> SessionStore:
-    store = SessionStore(tmp_path, keyring_backend=FakeKeyring())
+def keyring_backend() -> FakeKeyring:
+    return FakeKeyring()
+
+
+@pytest.fixture
+def cli_store(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    client: MegaClient,
+    keyring_backend: FakeKeyring,
+) -> SessionStore:
+    store = SessionStore(tmp_path, keyring_backend=keyring_backend)
     monkeypatch.setattr(cli_auth, "SessionStore", lambda: store)
     monkeypatch.setattr(cli_auth, "MegaClient", lambda **kwargs: client)
     return store
@@ -208,6 +218,56 @@ def test_cli_login_replaces_then_logs_out(
     result = runner.invoke(app, ["logout"])
     assert result.exit_code == 0
     assert "not logged in" in result.output
+
+
+def test_cli_login_recovers_from_corrupt_metadata(
+    cli_store: SessionStore, server: FakeServer, v2_login: LoginFixture
+) -> None:
+    cli_store.save(SESSION)
+    cli_store.metadata_path.write_text("{")
+    server.replies.extend([[v2_login.us0_reply], [v2_login.us_reply]])
+    result = CliRunner().invoke(app, ["login", EMAIL], input=f"{PASSWORD}\n")
+    assert result.exit_code == 0, result.output
+    assert "Could not read the previous session" in result.output
+    assert cli_store.load().sid == v2_login.sid
+    assert server.commands == ["us0", "us"]
+
+
+def test_cli_logout_cleans_up_corrupt_metadata(
+    cli_store: SessionStore, keyring_backend: FakeKeyring, server: FakeServer
+) -> None:
+    cli_store.save(SESSION)
+    cli_store.metadata_path.write_text("{")
+    result = CliRunner().invoke(app, ["logout"])
+    assert result.exit_code == 0, result.output
+    assert "Could not read the saved session" in result.output
+    assert server.commands == []
+    assert not cli_store.metadata_path.exists()
+    assert keyring_backend.password is None
+
+
+def test_cli_logout_with_locked_keyring_removes_local_files(
+    cli_store: SessionStore, keyring_backend: FakeKeyring, server: FakeServer
+) -> None:
+    cli_store.save(SESSION)
+    keyring_backend.fail = True
+    result = CliRunner().invoke(app, ["logout"])
+    assert result.exit_code != 0
+    assert "keyring entry could not be removed" in " ".join(result.output.split())
+    assert server.commands == []
+    assert not cli_store.metadata_path.exists()
+    assert keyring_backend.password is not None
+
+
+def test_cli_login_warns_when_previous_server_session_cannot_end(
+    cli_store: SessionStore, server: FakeServer, v2_login: LoginFixture
+) -> None:
+    cli_store.save(SESSION)
+    server.replies.extend([[v2_login.us0_reply], [v2_login.us_reply], [-1]])
+    result = CliRunner().invoke(app, ["login", EMAIL], input=f"{PASSWORD}\n")
+    assert result.exit_code == 0, result.output
+    assert "Could not end the previous session on the server." in " ".join(result.output.split())
+    assert cli_store.load().sid == v2_login.sid
 
 
 @pytest.mark.parametrize("version", [1, 2])
