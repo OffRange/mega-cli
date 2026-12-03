@@ -3,12 +3,10 @@ import hashlib
 import json
 import logging
 import random
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx2
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -27,8 +25,7 @@ from mega_cli.auth import _login, login_and_save
 from mega_cli.cli import app
 from mega_cli.cli import auth as cli_auth
 from mega_cli.session import Session, SessionStorage, SessionStore
-
-BASE_URL = "https://test.example.mega"
+from tests.fakes import FakeKeyring, FakeServer
 
 
 class Ping(BaseCommand, name="ping"):
@@ -36,56 +33,6 @@ class Ping(BaseCommand, name="ping"):
 
 
 SESSION = Session(email="a@b.c", sid="sid", master_key=bytes(16), user_handle="handle")
-
-
-class FakeKeyring:
-    def __init__(self, *, fail: bool = False) -> None:
-        self.password: str | None = None
-        self.fail = fail
-
-    def get_password(self, service: str, username: str) -> str | None:
-        if self.fail:
-            raise RuntimeError("keyring unavailable")
-
-        return self.password
-
-    def set_password(self, service: str, username: str, password: str) -> None:
-        if self.fail:
-            raise RuntimeError("keyring unavailable")
-
-        self.password = password
-
-    def delete_password(self, service: str, username: str) -> None:
-        if self.fail:
-            raise RuntimeError("keyring unavailable")
-
-        self.password = None
-
-
-@dataclass
-class FakeServer:
-    replies: list[Any]
-    requests: list[httpx2.Request] = field(default_factory=list)
-
-    def __call__(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(request)
-        return httpx2.Response(200, json=self.replies.pop(0))
-
-    @property
-    def commands(self) -> list[str]:
-        return [cmd["a"] for req in self.requests for cmd in json.loads(req.content)]
-
-
-@pytest.fixture
-def server() -> FakeServer:
-    return FakeServer([])
-
-
-@pytest.fixture
-def client(server: FakeServer) -> Iterator[MegaClient]:
-    http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(server))
-    yield MegaClient(http_client=http, sleep=lambda _: None)
-    http.close()
 
 
 # --- v2 login fixtures ------------------------------------------------------------------------
@@ -178,11 +125,6 @@ def v2_login() -> LoginFixture:
 def fake_login(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip the network and crypto: ``_login`` succeeds with ``SESSION``."""
     monkeypatch.setattr(auth, "_login", lambda *_: SESSION)
-
-
-@pytest.fixture
-def keyring_backend() -> FakeKeyring:
-    return FakeKeyring()
 
 
 @pytest.fixture
