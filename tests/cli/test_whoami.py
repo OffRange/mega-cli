@@ -173,8 +173,13 @@ def test_login_security(store: SessionStore, server: FakeServer, aav: int, expec
 
 
 def test_session_stored_in_file_when_keyring_fails(
-    store: SessionStore, server: FakeServer, keyring_backend: FakeKeyring
+    store: SessionStore,
+    server: FakeServer,
+    keyring_backend: FakeKeyring,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Long tmp paths would otherwise wrap at 80 columns.
+    monkeypatch.setattr(output.console, "width", 500)
     keyring_backend.fail = True
     store.save(SESSION)
     result = run(server, USER, FREE_QUOTA)
