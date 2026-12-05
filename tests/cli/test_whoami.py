@@ -179,7 +179,7 @@ def test_session_stored_in_file_when_keyring_fails(
     store.save(SESSION)
     result = run(server, USER, FREE_QUOTA)
     assert result.exit_code == 0, result.output
-    assert fields_of(result)["Session stored in"] == "Session file"
+    assert fields_of(result)["Session stored in"] == f"Session file ({store.fallback_path})"
 
 
 def test_user_values_are_not_rich_markup(store: SessionStore, server: FakeServer) -> None:
@@ -287,7 +287,7 @@ def test_over_quota_warning(store: SessionStore, server: FakeServer) -> None:
     assert result.exit_code == 0, result.output
     text = " ".join(result.output.split())
     assert "Warning: this account is over its storage quota." in text
-    assert f"Run `{CLI_NAME} quota`" in text
+    assert f"{CLI_NAME} quota" not in text
 
 
 # --- errors -----------------------------------------------------------------

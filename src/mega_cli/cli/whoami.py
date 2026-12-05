@@ -1,6 +1,5 @@
 from typing import cast
 
-from mega_cli import CLI_NAME
 from mega_cli.api import MegaClient
 from mega_cli.api.commands import (
     AccountPlan,
@@ -102,6 +101,4 @@ def whoami() -> None:
 
         if user.over_quota is not None:
             output.console.print()
-            output.print_warning(
-                f"this account is over its storage quota. Run `{CLI_NAME} quota` for more information."
-            )
+            output.print_warning("this account is over its storage quota.")
