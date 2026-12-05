@@ -11,6 +11,7 @@ from rich.logging import RichHandler
 from mega_cli import CLI_NAME, __version__
 from mega_cli.api.errors import VERBOSE_KEY, MegaErrorHandlerGroup
 from mega_cli.cli.auth import login, logout
+from mega_cli.cli.whoami import whoami
 
 app = typer.Typer(
     cls=MegaErrorHandlerGroup,
@@ -65,6 +66,7 @@ def root(
 
 app.command()(login)
 app.command()(logout)
+app.command()(whoami)
 
 
 def main() -> None:

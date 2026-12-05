@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import httpx2
@@ -15,6 +15,7 @@ from mega_cli.api.errors import (
     MegaTransportError,
 )
 from mega_cli.session import Session as MegaSession
+from tests.fakes import FakeServer
 
 BASE_URL = "https://test.example.mega"
 SECRET_SID = "SeCrEtSiD-do-not-log-0123456789abcdef"
@@ -28,24 +29,6 @@ class Ping(BaseCommand, name="ping"):
 class Login(BaseCommand, name="us"):
     email: str = Field(api_alias="user")
     b64_auth_key: str = Field(api_alias="uh")
-
-
-@dataclass
-class FakeServer:
-    replies: list[Any]
-    requests: list[httpx2.Request] = field(default_factory=list)
-
-    def __call__(self, request: httpx2.Request) -> httpx2.Response:
-        self.requests.append(request)
-        reply = self.replies.pop(0)
-        if isinstance(reply, httpx2.Response):
-            return reply
-
-        return httpx2.Response(200, json=reply)
-
-    @property
-    def ids(self) -> list[str | None]:
-        return [req.url.params.get("id") for req in self.requests]
 
 
 @pytest.fixture

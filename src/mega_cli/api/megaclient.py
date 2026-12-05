@@ -4,7 +4,7 @@ import secrets
 import time
 from collections.abc import Callable, Sequence
 from types import TracebackType
-from typing import Any, Self, TypeGuard
+from typing import Any, Self, TypeGuard, cast
 
 import httpx2
 
@@ -29,7 +29,7 @@ USER_AGENT = f"megacli/{__version__}"
 
 MAX_HASHCASH_ROUNDS = 3
 
-type BatchResult = list[MegaApiError | httpx2.Response]
+type BatchResult = list[Any]
 
 
 def _is_error_code(v: object) -> TypeGuard[int]:
@@ -116,7 +116,7 @@ class MegaClient:
             raise result
 
         # parsed by command.parse_response in request_batch
-        return result  # type: ignore[return-value]
+        return cast(R, result)
 
     def request_batch(self, commands: Sequence[BaseCommand]) -> BatchResult:
         if not commands:
