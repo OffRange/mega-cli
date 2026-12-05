@@ -20,11 +20,6 @@ _BIZ_MODES = {
     1: "admin",
 }
 
-_SESSION_STORAGE = {
-    SessionStorage.KEYRING: "System keyring",
-    SessionStorage.FILE: "Session file",
-}
-
 
 _PLAN_NAMES = {
     AccountPlan.FREE: "Free",
@@ -38,6 +33,12 @@ _PLAN_NAMES = {
     AccountPlan.BUSINESS: "Business",
     AccountPlan.PRO_FLEXI: "Pro Flexi",
 }
+
+def _session_storage(session_store: SessionStore, session_storage: SessionStorage) -> str:
+    if session_storage is SessionStorage.KEYRING:
+        return "System keyring"
+    else:
+        return f"Session file ({session_store.fallback_path})"
 
 
 def _plan_fields(user: UserDataResponse, quota: UserQuotaResponse) -> dict[str, str | None]:
@@ -95,7 +96,7 @@ def whoami() -> None:
             "Member since": output.fmt_datetime(user.created_at) if user.created_at else None,
             **_plan_fields(user, quota),
             "Login security": _AUTH_VERSIONS.get(aav, f"v{aav}") if aav else None,
-            "Session stored in": _SESSION_STORAGE[session.storage] if session.storage else None,
+            "Session stored in": _session_storage(store, session.storage) if session.storage else None,
         }
         output.print_fields(fields)
 
