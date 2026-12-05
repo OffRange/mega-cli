@@ -291,16 +291,29 @@ def test_over_quota_warning(store: SessionStore, server: FakeServer) -> None:
 
 
 # --- errors -----------------------------------------------------------------
-@pytest.mark.parametrize("reply", [[-15, FREE_QUOTA], [USER, -15]], ids=["ug", "uq"])
-def test_per_command_error_is_reported(
-    store: SessionStore, server: FakeServer, reply: list[Any]
-) -> None:
+def test_user_error_is_reported(store: SessionStore, server: FakeServer) -> None:
     store.save(SESSION)
-    server.replies.append(reply)
+    server.replies.append([-15, FREE_QUOTA])
     result = CliRunner().invoke(app, ["whoami"])
     assert result.exit_code == ExitCode.AUTH
     assert "Your session has expired" in result.output
     assert "Name" not in result.stdout
+
+
+@pytest.mark.parametrize("code", [-1, -9, -15])
+def test_quota_error_still_shows_account(
+    store: SessionStore, server: FakeServer, code: int
+) -> None:
+    store.save(SESSION)
+    user = {**USER, "b": {"m": 1, "s": 1}}
+    result = run(server, user, code)  # type: ignore[arg-type]
+    assert result.exit_code == 0, result.output
+    fields = fields_of(result)
+    assert fields["Name"] == "Ada Lovelace"
+    assert fields["Plan"] == "-"
+    assert fields["Subscription"] == "Active"
+    assert "Plan expires" not in fields
+    assert "Warning: could not load the plan details." in " ".join(result.output.split())
 
 
 def test_whole_request_error_is_reported(store: SessionStore, server: FakeServer) -> None:
