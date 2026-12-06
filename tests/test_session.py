@@ -16,37 +16,7 @@ from mega_cli.session import (
     SessionStorage,
     SessionStore,
 )
-
-
-class FakeKeyring:
-    def __init__(self) -> None:
-        self.password: str | None = None
-        self.fail_set = False
-        self.fail_delete = False
-        self.get_delay = 0.0
-        self.set_delay = 0.0
-        self.delete_delay = 0.0
-
-    def get_password(self, service: str, username: str) -> str | None:
-        self._wait(self.get_delay)
-        return self.password
-
-    def set_password(self, service: str, username: str, password: str) -> None:
-        self._wait(self.set_delay)
-        if self.fail_set:
-            raise RuntimeError("keyring unavailable")
-        self.password = password
-
-    def delete_password(self, service: str, username: str) -> None:
-        self._wait(self.delete_delay)
-        if self.fail_delete:
-            raise RuntimeError("keyring delete failed")
-        self.password = None
-
-    @staticmethod
-    def _wait(delay: float) -> None:
-        if delay:
-            time.sleep(delay)
+from tests.fakes import FakeKeyring
 
 
 @pytest.fixture

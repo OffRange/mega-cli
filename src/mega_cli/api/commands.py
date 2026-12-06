@@ -1,7 +1,8 @@
 import dataclasses
 from dataclasses import dataclass
+from enum import IntEnum
 from types import get_original_bases
-from typing import Any, ClassVar, dataclass_transform, get_args
+from typing import Any, ClassVar, Self, dataclass_transform, get_args
 
 
 # noinspection pep8-naming
@@ -106,3 +107,103 @@ class Login(BaseCommand[LoginResponse], name="us"):
 
 class Logout(BaseCommand[int], name="sml"):
     pass
+
+
+@dataclass()
+class UserDataResponse:
+    """Result of ``ug``, the current user's account record.
+
+    SDK: https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L4542-L5778
+    """
+
+    user_handle: str = Field(api_alias="u")
+    name: str | None = Field(default=None)
+    email: str | None = Field(default=None)
+    email_confirmed: int | None = Field(api_alias="c", default=None)
+    created_at: int | None = Field(api_alias="since", default=None)
+    auth_version: int | None = Field(api_alias="aav", default=None)
+    verified_phone: str | None = Field(api_alias="smsv", default=None)
+    business: dict[str, Any] | None = Field(api_alias="b", default=None)
+    pro_flexi: dict[str, Any] | None = Field(api_alias="pf", default=None)
+    over_quota: dict[str, Any] | None = Field(api_alias="uspw", default=None)
+
+
+class UserData(BaseCommand[UserDataResponse], name="ug"):
+    """Get the current user.
+
+    SDK: ttps://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L4495-L4515
+    """
+
+    v: int = 1
+
+
+class AccountPlan(IntEnum):
+    """Account level (``al``). SDK: ``AccountType``,
+    https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/include/mega/types.h#L922-L935
+    """
+
+    UNKNOWN = -1
+    FREE = 0
+    PRO_I = 1
+    PRO_II = 2
+    PRO_III = 3
+    LITE = 4
+    STARTER = 11
+    BASIC = 12
+    ESSENTIAL = 13
+    BUSINESS = 100
+    PRO_FLEXI = 101
+    FEATURE = 99999
+    """Feature-only plan (e.g. VPN), not a storage plan"""
+
+    @classmethod
+    def _missing_(cls, value: object) -> Self:
+        return cls.UNKNOWN
+
+    @property
+    def is_pro(self) -> bool:
+        """SDK: ``isProAccountType``, include/mega/types.h#L938-L941"""
+        return self > AccountPlan.FREE and self is not AccountPlan.FEATURE
+
+
+@dataclass()
+class UserQuotaResponse:
+    """Result of ``uq`` with ``pro=1``; only the plans are modelled.
+
+    Parsed in the SDK by ``CommandGetUserQuota::procresult``:
+    https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L5962-L6302
+
+    - ``plans``: L6243, each entry read by ``readPlans`` at L6419
+    """
+
+    plans: list[dict[str, Any]] | None = Field(default=None)
+
+    @property
+    def pro_plan(self) -> dict[str, Any] | None:
+        """The active Pro plan; like the SDK's ``processPlans``, the last one wins.
+
+        SDK: https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L6512-L6568
+        (Pro check at L6520, level set at L6524)
+        """
+
+        pro = [p for p in self.plans or [] if AccountPlan(p.get("al", -1)).is_pro]
+        return pro[-1] if pro else None
+
+    @property
+    def account_plan(self) -> AccountPlan:
+        """Plan level, ``FREE`` without a Pro plan. Needs ``pro=1`` in the request."""
+        plan = self.pro_plan
+        return AccountPlan(plan.get("al", -1)) if plan else AccountPlan.FREE
+
+
+class UserQuota(BaseCommand[UserQuotaResponse], name="uq"):
+    """Get the current user's quota and plans.
+
+    SDK: ``CommandGetUserQuota`` constructor, which sends each flag as 1 only when wanted,
+    plus ``v: 2`` (L5957):
+    https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L5938-L5960
+    """
+
+    pro: int | None = Field(default=None)
+    """1 = include plans and subscriptions (src/commands.cpp#L5952)"""
+    v: int = 2

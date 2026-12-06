@@ -35,8 +35,14 @@ line-length = 100
 
 [tool.ruff.lint]
 # E/W = pycodestyle, F = pyflakes, I = isort, B = bugbear,
-# UP = pyupgrade, SIM = simplify
-select = ["E", "W", "F", "I", "B", "UP", "SIM"]
+# UP = pyupgrade, SIM = simplify, TID251 = banned-api
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"tests".msg = "Production code must not import from the test suite."
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["TID251"]
 
 [tool.ruff.lint.pycodestyle]
 max-line-length = 120   # E501 only fires past this
