@@ -65,20 +65,25 @@ def test_keyring_failure_uses_private_fallback(
     assert store.load().storage is SessionStorage.FILE
 
 
+@pytest.mark.parametrize("had_keyring_session", [False, True])
 def test_keyring_timeout_uses_fallback(
     tmp_path: Path,
     session: Session,
     caplog: pytest.LogCaptureFixture,
+    had_keyring_session: bool,
 ) -> None:
     caplog.set_level("WARNING", logger="mega_cli.session")
     backend = FakeKeyring()
-    backend.set_delay = 0.05
     store = SessionStore(tmp_path, keyring_backend=backend, keyring_timeout=0.01)
+
+    if had_keyring_session:
+        assert store.save(session) is SessionStorage.KEYRING
+    backend.set_delay = 0.05
 
     assert store.save(session) is SessionStorage.FILE
 
     assert "timed out" in caplog.text
-    assert "old secrets may remain" in caplog.text
+    assert ("old secrets may remain" in caplog.text) is had_keyring_session
     assert store.fallback_path.exists()
     time.sleep(0.06)
 

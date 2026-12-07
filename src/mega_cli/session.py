@@ -112,6 +112,8 @@ class SessionStore:
             }
         )
 
+        had_keyring_session = self.metadata_path.exists()
+        previous = None
         try:
             previous = self._call_keyring(self._keyring.get_password, CLI_NAME, KEYRING_ACCOUNT)
             self._call_keyring(
@@ -132,7 +134,8 @@ class SessionStore:
                     "user_handle": session.user_handle,
                 },
             )
-            log.warning("The fallback is active, but old secrets may remain in the OS keyring")
+            if had_keyring_session or previous is not None:
+                log.warning("The fallback is active, but old secrets may remain in the OS keyring")
             self.metadata_path.unlink(missing_ok=True)
             return SessionStorage.FILE
         except KeyringUnavailableError:
@@ -146,7 +149,8 @@ class SessionStore:
                     "user_handle": session.user_handle,
                 },
             )
-            self._delete_keyring(ignore_errors=True)
+            if had_keyring_session or previous is not None:
+                self._delete_keyring(ignore_errors=True)
             self.metadata_path.unlink(missing_ok=True)
             return SessionStorage.FILE
 
@@ -207,11 +211,13 @@ class SessionStore:
 
     def delete(self) -> None:
         """Remove the session from both possible storage locations."""
+        had_keyring_session = self.metadata_path.exists()
         keyring_error: KeyringUnavailableError | None = None
         try:
             self._delete_keyring(ignore_errors=False)
         except KeyringUnavailableError as exc:
-            keyring_error = exc
+            if had_keyring_session:
+                keyring_error = exc
         finally:
             self.metadata_path.unlink(missing_ok=True)
             self.fallback_path.unlink(missing_ok=True)

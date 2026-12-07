@@ -73,6 +73,29 @@ def test_cli_logout_cleans_up_corrupt_metadata(
     assert keyring_backend.password is None
 
 
+def test_cli_login_and_logout_without_keyring(
+    cli_store: SessionStore,
+    keyring_backend: FakeKeyring,
+    server: FakeServer,
+    v2_login: LoginFixture,
+) -> None:
+    keyring_backend.fail = True
+    server.replies.extend([[v2_login.us0_reply], [v2_login.us_reply], [0]])
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["login", EMAIL], input=f"{PASSWORD}\n")
+    assert result.exit_code == 0, result.output
+    assert "OS keyring unavailable" in result.output
+    assert "Could not remove the old OS keyring entry" not in result.output
+    assert cli_store.fallback_path.is_file()
+
+    result = runner.invoke(app, ["logout"])
+    assert result.exit_code == 0, result.output
+    assert "Logged out." in result.output
+    assert not cli_store.fallback_path.exists()
+    assert server.commands == ["us0", "us", "sml"]
+
+
 def test_cli_logout_with_locked_keyring_removes_local_files(
     cli_store: SessionStore, keyring_backend: FakeKeyring, server: FakeServer
 ) -> None:
