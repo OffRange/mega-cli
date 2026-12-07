@@ -7,15 +7,20 @@ from typing import Any
 import httpx2
 import pytest
 
-from mega_cli.api import BaseCommand, Field, MegaClient
+from mega_cli.api import BaseCommand, Field, MegaClient, hashcash
 from mega_cli.api.errors import (
+    HashcashChallengeError,
+    HashcashRoundsExceededError,
+    HashcashTimeoutError,
     MegaApiError,
+    MegaClientError,
     MegaErrorCode,
+    MegaHashcashError,
     MegaProtocolError,
     MegaTransportError,
 )
 from mega_cli.session import Session as MegaSession
-from tests.fakes import FakeServer
+from tests.fakes import FakeServer, hashcash_solution_is_valid, make_hashcash_challenge
 
 BASE_URL = "https://test.example.mega"
 SECRET_SID = "SeCrEtSiD-do-not-log-0123456789abcdef"
@@ -212,6 +217,9 @@ def test_permanent_non_200_raises_after_max_retries(
         ({"max_retries": -1}, "max_retries"),
         ({"initial_backoff": -1}, "initial_backoff"),
         ({"initial_backoff": 5, "max_backoff": 1}, "max_backoff"),
+        ({"max_hashcash_rounds": 0}, "max_hashcash_rounds"),
+        ({"hashcash_timeout": 0}, "hashcash_timeout"),
+        ({"hashcash_timeout": -1}, "hashcash_timeout"),
     ],
 )
 def test_invalid_config_rejected(kwargs: dict[str, Any], match: str) -> None:
@@ -316,3 +324,125 @@ def test_parse_error_knows_its_command(make_client: Callable[..., Any]) -> None:
 
     # Only the command whose response could not be parsed, not the whole batch
     assert "'ping'" not in str(exc.value)
+
+
+# --- hashcash (HTTP 402) ----------------------------------------------------------------------
+def payment_required(challenge: str | None = None) -> httpx2.Response:
+    headers = {"x-hashcash": challenge} if challenge is not None else {}
+    return httpx2.Response(402, headers=headers)
+
+
+def test_402_is_resent_with_solution_and_same_request_id(make_client: Callable[..., Any]) -> None:
+    challenge = make_hashcash_challenge(easiness=255)
+    client, server = make_client(payment_required(challenge), [{"ok": 1}])
+
+    assert client.request(Login(email="a@b.c", b64_auth_key="uh")) == {"ok": 1}
+
+    first, second = server.requests
+    assert "x-hashcash" not in first.headers
+    assert hashcash_solution_is_valid(challenge, second.headers["x-hashcash"])
+    assert second.url.params["id"] == first.url.params["id"]
+    assert second.content == first.content
+
+
+def test_each_402_round_answers_its_own_challenge(make_client: Callable[..., Any]) -> None:
+    first = make_hashcash_challenge(easiness=255, token=bytes(range(48)))
+    second = make_hashcash_challenge(easiness=255, token=bytes(range(1, 49)))
+    client, server = make_client(payment_required(first), payment_required(second), [0])
+
+    client.request(Ping())
+
+    assert len(server.requests) == 3
+    assert hashcash_solution_is_valid(first, server.requests[1].headers["x-hashcash"])
+    assert hashcash_solution_is_valid(second, server.requests[2].headers["x-hashcash"])
+    assert len(set(server.ids)) == 1
+
+
+def test_402_does_not_count_as_retry(make_client: Callable[..., Any], sleeps: list[float]) -> None:
+    client, _ = make_client(payment_required(make_hashcash_challenge()), [0], max_retries=0)
+
+    client.request(Ping())
+    assert sleeps == []
+
+
+@pytest.mark.parametrize("rounds", [1, 3])
+def test_permanent_402_stops_after_configured_rounds(
+    make_client: Callable[..., Any],
+    monkeypatch: pytest.MonkeyPatch,
+    sleeps: list[float],
+    rounds: int,
+) -> None:
+    solved: list[str] = []
+
+    def fake_solver(header: str, *, timeout: float | None) -> str:
+        solved.append(header)
+        return "1:token:nonce"
+
+    monkeypatch.setattr(hashcash, "solve_challenge_header", fake_solver)
+    challenge = make_hashcash_challenge()
+    client, server = make_client(
+        *[payment_required(challenge)] * (rounds + 1), max_hashcash_rounds=rounds
+    )
+
+    with pytest.raises(HashcashRoundsExceededError) as exc:
+        client.request(Ping())
+
+    assert exc.value.rounds == rounds
+    assert isinstance(exc.value, MegaHashcashError)
+    assert isinstance(exc.value, MegaClientError)
+    assert len(solved) == rounds  # the last 402 is not solved in vain
+    assert len(server.requests) == rounds + 1  # first attempt + one per solved round
+    assert sleeps == []  # 402 rounds are not retried with backoff
+    assert exc.value.__notes__ == ["While sending: Ping ('ping')"]
+
+
+def test_default_hashcash_rounds_are_limited(
+    make_client: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hashcash, "solve_challenge_header", lambda _h, *, timeout: "solved")
+    challenge = make_hashcash_challenge()
+    # More 402s than the client will ever take: it must stop on its own
+    client, server = make_client(*[payment_required(challenge)] * 100)
+
+    with pytest.raises(HashcashRoundsExceededError):
+        client.request(Ping())
+
+    assert len(server.requests) < 100
+
+
+@pytest.mark.parametrize(
+    ("response", "problem"),
+    [
+        (payment_required(), "HTTP 402 without an X-Hashcash header"),
+        (payment_required(""), "HTTP 402 without an X-Hashcash header"),
+        (payment_required("1:255:abc"), "expected 4 colon-separated fields"),
+        (payment_required("1:255:0:***"), "token is not valid base64url"),
+    ],
+    ids=["missing", "empty", "field-count", "base64"],
+)
+def test_malformed_challenge_raises_without_resending(
+    make_client: Callable[..., Any], response: httpx2.Response, problem: str
+) -> None:
+    client, server = make_client(response)
+
+    with pytest.raises(HashcashChallengeError, match=problem):
+        client.request(Ping())
+
+    assert len(server.requests) == 1
+
+
+def test_hashcash_timeout_is_passed_to_the_solver(
+    make_client: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def too_slow(header: str, *, timeout: float | None) -> str:
+        assert timeout is not None
+        raise HashcashTimeoutError(timeout, attempts=7)
+
+    monkeypatch.setattr(hashcash, "solve_challenge_header", too_slow)
+    client, server = make_client(payment_required(make_hashcash_challenge()), hashcash_timeout=4)
+
+    with pytest.raises(HashcashTimeoutError) as exc:
+        client.request(Ping())
+
+    assert exc.value.timeout == 4
+    assert len(server.requests) == 1

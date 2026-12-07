@@ -176,3 +176,34 @@ def build_v2_login() -> LoginFixture:
             "u": USER_HANDLE,
         },
     )
+
+
+# --- hashcash ---------------------------------------------------------------------------------
+# Written from MEGA's description of the scheme, independent of mega_cli.api.hashcash, so a test
+# can check a solution without trusting the solver that produced it.
+HASHCASH_TOKEN = bytes(range(48))
+
+
+def make_hashcash_challenge(
+    easiness: int = 255, token: bytes = HASHCASH_TOKEN, timestamp: str = "1733580000"
+) -> str:
+    """An ``X-Hashcash`` challenge header as MEGA sends it."""
+    return f"1:{easiness}:{timestamp}:{_b64(token)}"
+
+
+def hashcash_solution_is_valid(challenge: str, solution: str) -> bool:
+    """Check an ``X-Hashcash`` solution header against the challenge header it answers."""
+    _, easiness_str, _, token = challenge.split(":")
+    version, echoed_token, nonce_b64 = solution.split(":")
+    nonce = base64.urlsafe_b64decode(nonce_b64 + "=" * (-len(nonce_b64) % 4))
+    if version != "1" or echoed_token != token or len(nonce) != 4:
+        return False
+
+    easiness = int(easiness_str)
+    mantissa = 2 * (easiness % 64) + 1
+    exponent = 3 + 7 * (easiness // 64)
+    threshold = mantissa * 2**exponent
+
+    token_bytes = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+    digest = hashlib.sha256(nonce + token_bytes * 262144).digest()
+    return int.from_bytes(digest[:4], "big") <= threshold
