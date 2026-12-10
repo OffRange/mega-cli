@@ -10,6 +10,12 @@ from mega_cli.crypto.keys import (
     unwrap_key,
     wrap_key,
 )
+from mega_cli.crypto.nodekeys import (
+    NodeKey,
+    NodeType,
+    decrypt_node_key,
+    parse_node_key_entries,
+)
 from mega_cli.crypto.rsa import (
     MegaPrivateKey,
     MegaRSAError,
@@ -26,15 +32,19 @@ __all__ = [
     "MPIFormatError",
     "MegaPrivateKey",
     "MegaRSAError",
+    "NodeKey",
+    "NodeType",
     "PrivateKeyError",
     "SessionDecryptionError",
     "V2LoginKeys",
     "base64url_decode",
     "base64url_encode",
+    "decrypt_node_key",
     "decrypt_private_key",
     "decrypt_session_id",
     "derive_v2_login_keys",
     "parse_mpis",
+    "parse_node_key_entries",
     "unwrap_key",
     "wrap_key",
     "decrypt_attributes",

@@ -46,6 +46,7 @@ mega-cli/
 │       │   ├── keys.py        # PBKDF2-HMAC-SHA512 (v2), AES-ECB key wrapping
 │       │   ├── rsa.py         # MPI parsing, csid -> sid (raw RSA via pow(), see notes)
 │       │   ├── attributes.py  # encrypt/decrypt "MEGA{...}" attribute blobs
+│       │   ├── nodekeys.py    # parse node `k` field, unwrap node keys (master/share key)
 │       │   └── filecrypto.py  # file key split, AES-CTR, chunk MAC, meta-MAC
 │       ├── fs/
 │       │   ├── __init__.py
