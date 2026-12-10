@@ -73,12 +73,20 @@ def decrypt_node_key(
     candidates = [
         (wrapped_key, master_key) for handle, wrapped_key in entries if handle == user_handle
     ]
+    # TODO(M4): Nothing fills share_keys yet, so callers pass {} for now. On migrated accounts
+    #  (all new ones) share keys come from the ^!keys user attribute, not from `ok` in
+    #  the `f` response. Until then, files that collaborators upload into the user's own shared
+    #  folders stay undecryptable. This may be implemented in M4
     candidates += [
         (wrapped_key, share_keys[handle]) for handle, wrapped_key in entries if handle in share_keys
     ]
 
     for wrapped_key, wrapping_key in candidates:
-        wrapped_key = base64url_decode(wrapped_key)
+        try:
+            wrapped_key = base64url_decode(wrapped_key)
+        except ValueError:
+            continue
+
         if len(wrapped_key) != expected_wrapped_size:
             continue
 
