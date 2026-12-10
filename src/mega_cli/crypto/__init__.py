@@ -1,3 +1,4 @@
+from mega_cli.crypto.attributes import decrypt_attributes, encrypt_attributes
 from mega_cli.crypto.encoding import (
     base64url_decode,
     base64url_encode,
@@ -36,4 +37,6 @@ __all__ = [
     "parse_mpis",
     "unwrap_key",
     "wrap_key",
+    "decrypt_attributes",
+    "encrypt_attributes",
 ]
