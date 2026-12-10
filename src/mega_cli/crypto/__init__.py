@@ -12,7 +12,6 @@ from mega_cli.crypto.keys import (
 )
 from mega_cli.crypto.nodekeys import (
     NodeKey,
-    NodeType,
     decrypt_node_key,
     parse_node_key_entries,
 )
@@ -33,7 +32,6 @@ __all__ = [
     "MegaPrivateKey",
     "MegaRSAError",
     "NodeKey",
-    "NodeType",
     "PrivateKeyError",
     "SessionDecryptionError",
     "V2LoginKeys",

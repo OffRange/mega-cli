@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from enum import IntEnum
 
 from .encoding import base64url_decode
 from .keys import unwrap_key
@@ -18,24 +17,6 @@ def parse_node_key_entries(k: str) -> list[tuple[str, str]]:
         result.append((parts[0], parts[1]))
 
     return result
-
-
-class NodeType(IntEnum):
-    FILE = 0
-    FOLDER = 1
-    CLOUD_DRIVE_ROOT = 2
-    VAULT = 3
-    RUBBISH_BIN = 4
-
-
-def _expected_wrapped_size(node_type: NodeType) -> int | None:
-    if node_type == NodeType.FILE:
-        return 32
-
-    if node_type == NodeType.FOLDER:
-        return 16
-
-    return None
 
 
 @dataclass(frozen=True)
@@ -57,14 +38,12 @@ class NodeKey:
 def decrypt_node_key(
     k: str,
     *,
-    node_type: NodeType,
+    is_file: bool,
     user_handle: str,
     master_key: bytes,
     share_keys: dict[str, bytes],
 ) -> NodeKey | None:
-    expected_wrapped_size = _expected_wrapped_size(node_type)
-    if expected_wrapped_size is None:
-        return None
+    expected_wrapped_size = 32 if is_file else 16
 
     entries = parse_node_key_entries(k)
     if not entries:
@@ -93,13 +72,12 @@ def decrypt_node_key(
         full = unwrap_key(wrapped_key, wrapping_key)
 
         # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L83-L90
-        if node_type == NodeType.FILE:
-            # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L108-L119
-            # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L668-L693
-            aes_key = (int.from_bytes(full[:16]) ^ int.from_bytes(full[16:32])).to_bytes(16)
-        else:
-            aes_key = full
+        if not is_file:
+            return NodeKey(full, full)
 
+        # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L108-L119
+        # https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/crypto/cryptopp.cpp#L668-L693
+        aes_key = (int.from_bytes(full[:16]) ^ int.from_bytes(full[16:32])).to_bytes(16)
         return NodeKey(full, aes_key)
 
     return None

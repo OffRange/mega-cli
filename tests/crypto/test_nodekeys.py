@@ -6,7 +6,6 @@ from mega_cli.crypto.encoding import base64url_encode
 from mega_cli.crypto.keys import wrap_key
 from mega_cli.crypto.nodekeys import (
     NodeKey,
-    NodeType,
     decrypt_node_key,
     parse_node_key_entries,
 )
@@ -30,12 +29,12 @@ def _entry(handle: str, plain_key: bytes, wrapping_key: bytes) -> str:
 
 def _decrypt(
     k: str,
-    node_type: NodeType = NodeType.FILE,
+    is_file: bool = True,
     share_keys: dict[str, bytes] | None = None,
 ) -> NodeKey | None:
     return decrypt_node_key(
         k,
-        node_type=node_type,
+        is_file=is_file,
         user_handle=USER_HANDLE,
         master_key=MASTER_KEY,
         share_keys=share_keys or {},
@@ -93,7 +92,7 @@ def test_own_entry_is_preferred_over_share_entry() -> None:
 
 # --- file (32 bytes) and folder (16 bytes) keys ---
 def test_file_key() -> None:
-    node_key = _decrypt(_entry(USER_HANDLE, FILE_KEY, MASTER_KEY), NodeType.FILE)
+    node_key = _decrypt(_entry(USER_HANDLE, FILE_KEY, MASTER_KEY), is_file=True)
     assert node_key is not None
     assert node_key.full == FILE_KEY
     assert node_key.aes_key == bytes(
@@ -104,7 +103,7 @@ def test_file_key() -> None:
 
 
 def test_folder_key() -> None:
-    node_key = _decrypt(_entry(USER_HANDLE, FOLDER_KEY, MASTER_KEY), NodeType.FOLDER)
+    node_key = _decrypt(_entry(USER_HANDLE, FOLDER_KEY, MASTER_KEY), is_file=False)
     assert node_key is not None
     assert node_key.full == FOLDER_KEY
     assert node_key.aes_key == FOLDER_KEY
@@ -113,25 +112,18 @@ def test_folder_key() -> None:
 
 
 def test_folder_sized_key_on_file_node_is_rejected() -> None:
-    assert _decrypt(_entry(USER_HANDLE, FOLDER_KEY, MASTER_KEY), NodeType.FILE) is None
+    assert _decrypt(_entry(USER_HANDLE, FOLDER_KEY, MASTER_KEY), is_file=True) is None
 
 
 def test_file_sized_key_on_folder_node_is_rejected() -> None:
-    assert _decrypt(_entry(USER_HANDLE, FILE_KEY, MASTER_KEY), NodeType.FOLDER) is None
-
-
-@pytest.mark.parametrize(
-    "node_type", [NodeType.CLOUD_DRIVE_ROOT, NodeType.VAULT, NodeType.RUBBISH_BIN]
-)
-def test_root_nodes_have_no_key(node_type: NodeType) -> None:
-    assert _decrypt(_entry(USER_HANDLE, FOLDER_KEY, MASTER_KEY), node_type) is None
+    assert _decrypt(_entry(USER_HANDLE, FILE_KEY, MASTER_KEY), is_file=False) is None
 
 
 # --- hand-computed test vectors (independent of wrap_key) ---
 def test_folder_key_vector_fips197() -> None:
     wrapped = bytes.fromhex("69c4e0d86a7b0430d8cdb78070b4c55a")
     k = f"{USER_HANDLE}:{base64url_encode(wrapped)}"
-    node_key = _decrypt(k, NodeType.FOLDER)
+    node_key = _decrypt(k, is_file=False)
     assert node_key is not None
     assert node_key.full == bytes.fromhex("00112233445566778899aabbccddeeff")
     assert node_key.aes_key == node_key.full
@@ -140,7 +132,7 @@ def test_folder_key_vector_fips197() -> None:
 def test_file_key_vector_sp800_38a() -> None:
     wrapped = bytes.fromhex("3ad77bb40d7a3660a89ecaf32466ef97f5d3d58503b9699de785895a96fdbaaf")
     k = f"{SHARE_HANDLE}:{base64url_encode(wrapped)}"
-    node_key = _decrypt(k, NodeType.FILE, share_keys={SHARE_HANDLE: SHARE_KEY})
+    node_key = _decrypt(k, is_file=True, share_keys={SHARE_HANDLE: SHARE_KEY})
     assert node_key is not None
     assert node_key.full == bytes.fromhex(
         "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
@@ -210,7 +202,7 @@ def test_share_only_entry_uses_share_key() -> None:
 
 def test_share_folder_entry_uses_share_key() -> None:
     k = _entry(SHARE_HANDLE, FOLDER_KEY, SHARE_KEY)
-    node_key = _decrypt(k, NodeType.FOLDER, share_keys={SHARE_HANDLE: SHARE_KEY})
+    node_key = _decrypt(k, is_file=False, share_keys={SHARE_HANDLE: SHARE_KEY})
     assert node_key is not None
     assert node_key.full == FOLDER_KEY
 

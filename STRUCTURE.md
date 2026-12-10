@@ -50,7 +50,7 @@ mega-cli/
 │       │   └── filecrypto.py  # file key split, AES-CTR, chunk MAC, meta-MAC
 │       ├── fs/
 │       │   ├── __init__.py
-│       │   ├── node.py        # Node dataclass (handle, parent, type, name, size, key)
+│       │   ├── node.py        # NodeType enum, Node dataclass (handle, parent, type, name, size, key)
 │       │   └── tree.py        # build tree from `f` response, resolve "/a/b/c.txt" to node
 │       └── transfer/
 │           ├── __init__.py
