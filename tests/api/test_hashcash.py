@@ -10,14 +10,10 @@ from mega_cli.api.errors import (
     MegaClientError,
     MegaHashcashError,
 )
+from mega_cli.crypto.encoding import base64url_encode
 from tests.fakes import HASHCASH_TOKEN, hashcash_solution_is_valid, make_hashcash_challenge
 
-
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-TOKEN = _b64(HASHCASH_TOKEN)
+TOKEN = base64url_encode(HASHCASH_TOKEN)
 
 
 # --- threshold --------------------------------------------------------------------------------
@@ -74,8 +70,9 @@ def test_parse_challenge_ignores_surrounding_whitespace() -> None:
         ("1:255:0:not*base64!", "token is not valid base64url"),
         ("1:255:0:abcde", "token is not valid base64url"),  # impossible length
         ("1:255:0:äöü", "token is not valid base64url"),
-        (f"1:255:0:{_b64(bytes(47))}", "token is 47 bytes long, expected 48"),
-        (f"1:255:0:{_b64(bytes(49))}", "token is 49 bytes long, expected 48"),
+        ("1:255:0:AB", "token is not valid base64url"),  # non-canonical: trailing bits set
+        (f"1:255:0:{base64url_encode(bytes(47))}", "token is 47 bytes long, expected 48"),
+        (f"1:255:0:{base64url_encode(bytes(49))}", "token is 49 bytes long, expected 48"),
     ],
 )
 def test_malformed_challenge_names_the_problem(header: str, problem: str) -> None:

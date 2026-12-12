@@ -12,6 +12,8 @@ import httpx2
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from mega_cli.crypto.encoding import base64url_decode, base64url_encode
+
 
 class FakeKeyring:
     """In-memory keyring backend.
@@ -100,10 +102,6 @@ EMAIL = "user@example.com"
 USER_HANDLE = "AbCdEfGhIjK"  # 11 characters, stored in bytes 16..27 of the sid
 
 
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
 def _aes_ecb_encrypt(data: bytes, key: bytes) -> bytes:
     encryptor = Cipher(algorithms.AES128(key), modes.ECB()).encryptor()
     return encryptor.update(data) + encryptor.finalize()
@@ -135,7 +133,7 @@ class LoginFixture:
         """Every form in which a secret could end up in a log line."""
         values = [self.password, self.user_hash, self.sid, self.us_reply["k"]]
         for key in (self.password_key, self.master_key):
-            values += [key.hex(), _b64(key), base64.b64encode(key).decode(), repr(key)]
+            values += [key.hex(), base64url_encode(key), base64.b64encode(key).decode(), repr(key)]
         return values
 
 
@@ -165,14 +163,14 @@ def build_v2_login() -> LoginFixture:
         password=PASSWORD,
         email=EMAIL,
         password_key=password_key,
-        user_hash=_b64(auth_key),
+        user_hash=base64url_encode(auth_key),
         master_key=master_key,
-        sid=_b64(sid),
-        us0_reply={"v": 2, "s": _b64(salt)},
+        sid=base64url_encode(sid),
+        us0_reply={"v": 2, "s": base64url_encode(salt)},
         us_reply={
-            "k": _b64(_aes_ecb_encrypt(master_key, password_key)),
-            "privk": _b64(_aes_ecb_encrypt(privk_plain, master_key)),
-            "csid": _b64(_mpi(csid)),
+            "k": base64url_encode(_aes_ecb_encrypt(master_key, password_key)),
+            "privk": base64url_encode(_aes_ecb_encrypt(privk_plain, master_key)),
+            "csid": base64url_encode(_mpi(csid)),
             "u": USER_HANDLE,
         },
     )
@@ -188,14 +186,14 @@ def make_hashcash_challenge(
     easiness: int = 255, token: bytes = HASHCASH_TOKEN, timestamp: str = "1733580000"
 ) -> str:
     """An ``X-Hashcash`` challenge header as MEGA sends it."""
-    return f"1:{easiness}:{timestamp}:{_b64(token)}"
+    return f"1:{easiness}:{timestamp}:{base64url_encode(token)}"
 
 
 def hashcash_solution_is_valid(challenge: str, solution: str) -> bool:
     """Check an ``X-Hashcash`` solution header against the challenge header it answers."""
     _, easiness_str, _, token = challenge.split(":")
     version, echoed_token, nonce_b64 = solution.split(":")
-    nonce = base64.urlsafe_b64decode(nonce_b64 + "=" * (-len(nonce_b64) % 4))
+    nonce = base64url_decode(nonce_b64)
     if version != "1" or echoed_token != token or len(nonce) != 4:
         return False
 
@@ -204,6 +202,6 @@ def hashcash_solution_is_valid(challenge: str, solution: str) -> bool:
     exponent = 3 + 7 * (easiness // 64)
     threshold = mantissa << exponent
 
-    token_bytes = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+    token_bytes = base64url_decode(token)
     digest = hashlib.sha256(nonce + token_bytes * 262144).digest()
     return int.from_bytes(digest[:4], "big") <= threshold
