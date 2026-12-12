@@ -17,8 +17,6 @@ Based on the MEGA SDK:
 https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/hashcash.cpp
 """
 
-import base64
-import binascii
 import hashlib
 import logging
 import re
@@ -27,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from mega_cli.api.errors import HashcashChallengeError, HashcashTimeoutError, MegaHashcashError
+from mega_cli.crypto.encoding import base64url_decode, base64url_encode
 
 log = logging.getLogger(__name__)
 
@@ -108,13 +107,9 @@ def parse_challenge(header: str) -> HashcashChallenge:
 
 
 def _decode_token(token: str) -> bytes:
-    # urlsafe_b64decode silently drops invalid characters (and b64decode with altchars still
-    # accepts '+' and '/'), so check the alphabet explicitly
-    if not _BASE64URL.fullmatch(token):
-        raise HashcashChallengeError("token is not valid base64url")
     try:
-        return base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
-    except binascii.Error:
+        return base64url_decode(token)
+    except ValueError:
         raise HashcashChallengeError("token is not valid base64url") from None
 
 
@@ -179,8 +174,7 @@ def build_solution_header(challenge: HashcashChallenge, nonce: bytes) -> str:
     """The ``X-Hashcash`` request header for a solved challenge."""
     if len(nonce) != NONCE_SIZE:
         raise ValueError(f"nonce must be {NONCE_SIZE} bytes, got {len(nonce)}")
-    encoded = base64.urlsafe_b64encode(nonce).rstrip(b"=").decode("ascii")
-    return f"{SUPPORTED_VERSION}:{challenge.token}:{encoded}"
+    return f"{SUPPORTED_VERSION}:{challenge.token}:{base64url_encode(nonce)}"
 
 
 def solve_challenge_header(header: str, *, timeout: float | None = None) -> str:
