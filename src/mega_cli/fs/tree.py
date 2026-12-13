@@ -27,6 +27,15 @@ class NodeTree:
         current_handle = None
 
         for part in parts:
+            if part == "..":
+                current_handle = (
+                    self._node_by_handle[current_handle].parent if current_handle else None
+                )
+                continue
+
+            if part == ".":
+                continue
+
             try:
                 current_handle = self._children[(current_handle, part)]
             except KeyError:
@@ -74,4 +83,4 @@ if __name__ == "__main__":
         NodeDemo("handle2", "handle6", "root2_file.pdf"),
     ]
     tree = NodeTree(nodes)
-    print(tree.resolve("/root 1/folder/file.pdf"))
+    print(tree.resolve("/root 1/folder/../folder/./file.pdf"))
