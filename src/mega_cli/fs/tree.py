@@ -16,32 +16,37 @@ class NodeTree:
     def __init__(self, nodes: list[Node]):
         self._node_by_handle = {n.handle: n for n in nodes}
         self._roots = {n.type: n for n in nodes if n.parent_handle is None}
-        self._children = defaultdict(list)
+        self._children: defaultdict[str | None, list[Node]] = defaultdict(list)
 
         for n in nodes:
-            self._children[(n.parent_handle, n.name)].append(n)
+            self._children[n.parent_handle].append(n)
+
+    def children(self, node: Node) -> list[Node]:
+        return list(self._children.get(node.handle, []))
 
     def resolve(self, path: str) -> Node:
         if path.startswith("handle:"):
             handle = path[len("handle:") :]
+            if handle not in self._node_by_handle:
+                raise NodeNotFoundError(path, handle)
+
             return self._node_by_handle[handle]
 
         parts = PurePosixPath(path).parts
-        if parts and parts[0] == "/":
-            parts = parts[1:]
-
-        if path.startswith("//bin"):
+        if parts[:2] == ("//", "bin"):
             node = self._roots[NodeType.RUBBISH_BIN]
-            parts = parts[2:]  # Skipp // and bin entry
+            parts = parts[2:]
         else:
             node = self._roots[NodeType.CLOUD_DRIVE_ROOT]
+            if parts and parts[0] == "/":
+                parts = parts[1:]
 
         for part in parts:
             if part == "..":
                 node = self._node_by_handle[node.parent_handle] if node.parent_handle else node
                 continue
 
-            matches = self._children.get((node.handle, part), [])
+            matches = [n for n in self.children(node) if n.name == part]
             if not matches:
                 raise NodeNotFoundError(path, part) from None
 
@@ -60,14 +65,13 @@ def load_nodes(client: MegaClient) -> list[Node]:
     the root nodes; their contents come from one partial fetch per root, sent as one batch.
     """
     session = client.session
+    assert session is not None, "load_nodes needs a client with a session"
 
     snapshot = client.request(FetchNodeTree())
     roots = [raw["h"] for raw in snapshot.f or [] if raw["t"] in ROOT_NAMES]
     if not roots:
         raise MegaProtocolError("The node tree has no root nodes")
 
-    # Once we reach this code, the first fetch succeeded which means the client holds a valid session
-    assert session is not None and session.user_handle is not None
     nodes: list[Node] = []
     commands = [FetchNodeTree(root_handle=handle, partial=True) for handle in roots]
     for result in client.request_batch(commands):
