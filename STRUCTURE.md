@@ -46,10 +46,11 @@ mega-cli/
 │       │   ├── keys.py        # PBKDF2-HMAC-SHA512 (v2), AES-ECB key wrapping
 │       │   ├── rsa.py         # MPI parsing, csid -> sid (raw RSA via pow(), see notes)
 │       │   ├── attributes.py  # encrypt/decrypt "MEGA{...}" attribute blobs
+│       │   ├── nodekeys.py    # parse node `k` field, unwrap node keys (master/share key)
 │       │   └── filecrypto.py  # file key split, AES-CTR, chunk MAC, meta-MAC
 │       ├── fs/
 │       │   ├── __init__.py
-│       │   ├── node.py        # Node dataclass (handle, parent, type, name, size, key)
+│       │   ├── node.py        # NodeType enum, Node dataclass (handle, parent, type, name, size, key)
 │       │   └── tree.py        # build tree from `f` response, resolve "/a/b/c.txt" to node
 │       └── transfer/
 │           ├── __init__.py
