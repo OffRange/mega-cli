@@ -1,14 +1,21 @@
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from mega_cli.api import MegaClient
 from mega_cli.api.commands import FetchNodeTree
-from mega_cli.api.errors import MegaApiError, MegaProtocolError, NodeNotFoundError
-from mega_cli.fs.node import ROOT_NAMES, Node, parse_nodes
+from mega_cli.api.errors import (
+    DuplicateNameError,
+    MegaApiError,
+    MegaProtocolError,
+    NodeNotFoundError,
+)
+from mega_cli.fs.node import ROOT_NAMES, Node, NodeType, parse_nodes
 
 
 @dataclass(frozen=True)
 class NodeDemo:
+    type: NodeType
     parent: str | None
     handle: str
     name: str
@@ -17,34 +24,33 @@ class NodeDemo:
 class NodeTree:
     def __init__(self, nodes: list[NodeDemo]):
         self._node_by_handle = {n.handle: n for n in nodes}
-        self._children = {(n.parent, n.name): n.handle for n in nodes}
+        self._roots = {n.type: n for n in nodes if n.parent is None}
+        self._children = defaultdict(list)
+
+        for n in nodes:
+            self._children[(n.parent, n.name)].append(n)
 
     def resolve(self, path: str) -> NodeDemo:
         parts = PurePosixPath(path).parts
         if parts and parts[0] == "/":
             parts = parts[1:]
 
-        current_handle = None
-
+        node: NodeDemo = self._roots[NodeType.CLOUD_DRIVE_ROOT]
         for part in parts:
             if part == "..":
-                current_handle = (
-                    self._node_by_handle[current_handle].parent if current_handle else None
-                )
+                node = self._node_by_handle[node.parent] if node.parent else node
                 continue
 
-            if part == ".":
-                continue
-
-            try:
-                current_handle = self._children[(current_handle, part)]
-            except KeyError:
+            matches: list[NodeDemo] = self._children.get((node.handle, part), [])
+            if not matches:
                 raise NodeNotFoundError(path, part) from None
 
-        if not current_handle:
-            raise NodeNotFoundError(path, path) from None
+            if len(matches) > 1:
+                raise DuplicateNameError(path, [m.handle for m in matches]) from None
 
-        return self._node_by_handle[current_handle]
+            node = matches[0]
+
+        return node
 
 
 def load_nodes(client: MegaClient) -> list[Node]:
@@ -75,12 +81,12 @@ def load_nodes(client: MegaClient) -> list[Node]:
 
 if __name__ == "__main__":
     nodes = [
-        NodeDemo(None, "handle1", "root 1"),
-        NodeDemo(None, "handle2", "root 2"),
-        NodeDemo("handle1", "handle3", "folder"),
-        NodeDemo("handle3", "handle4", "file.pdf"),
-        NodeDemo("handle1", "handle5", "root1_file.pdf"),
-        NodeDemo("handle2", "handle6", "root2_file.pdf"),
+        NodeDemo(NodeType.CLOUD_DRIVE_ROOT, None, "handle1", "root 1"),
+        NodeDemo(NodeType.RUBBISH_BIN, None, "handle2", "root 2"),
+        NodeDemo(NodeType.FOLDER, "handle1", "handle3", "folder"),
+        NodeDemo(NodeType.FILE, "handle3", "handle4", "file.pdf"),
+        NodeDemo(NodeType.FILE, "handle1", "handle5", "root1_file.pdf"),
+        NodeDemo(NodeType.FILE, "handle2", "handle6", "root2_file.pdf"),
     ]
     tree = NodeTree(nodes)
-    print(tree.resolve("/root 1/folder/../folder/./file.pdf"))
+    print(tree.resolve("/folder/../folder/./file.pdf"))
