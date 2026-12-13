@@ -39,7 +39,12 @@ class NodeTree:
         if parts and parts[0] == "/":
             parts = parts[1:]
 
-        node: NodeDemo = self._roots[NodeType.CLOUD_DRIVE_ROOT]
+        if path.startswith("//bin"):
+            node = self._roots[NodeType.RUBBISH_BIN]
+            parts = parts[2:]  # Skipp // and bin entry
+        else:
+            node = self._roots[NodeType.CLOUD_DRIVE_ROOT]
+
         for part in parts:
             if part == "..":
                 node = self._node_by_handle[node.parent] if node.parent else node
@@ -94,6 +99,7 @@ if __name__ == "__main__":
         NodeDemo(NodeType.FILE, "handle3", "handle7", "file.pdf"),
     ]
     tree = NodeTree(nodes)
+    print(tree.resolve("//bin/root2_file.pdf"))
     try:
         print(tree.resolve("/folder/../folder/./file.pdf"))
     except Exception as e:
