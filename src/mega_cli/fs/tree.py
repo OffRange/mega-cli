@@ -31,6 +31,10 @@ class NodeTree:
             self._children[(n.parent, n.name)].append(n)
 
     def resolve(self, path: str) -> NodeDemo:
+        if path.startswith("handle:"):
+            handle = path[len("handle:") :]
+            return self._node_by_handle[handle]
+
         parts = PurePosixPath(path).parts
         if parts and parts[0] == "/":
             parts = parts[1:]
@@ -90,4 +94,8 @@ if __name__ == "__main__":
         NodeDemo(NodeType.FILE, "handle3", "handle7", "file.pdf"),
     ]
     tree = NodeTree(nodes)
-    print(tree.resolve("/folder/../folder/./file.pdf"))
+    try:
+        print(tree.resolve("/folder/../folder/./file.pdf"))
+    except Exception as e:
+        print(e)
+    print(tree.resolve("handle:handle4"))
