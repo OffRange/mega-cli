@@ -87,7 +87,7 @@ def make_client(
     http = httpx2.Client(base_url=BASE_URL, transport=httpx2.MockTransport(handler))
     client = MegaClient(http_client=http, sleep=lambda _: None, **kwargs)
     if sid is not None:
-        client.session = Session(email="a@b.c", sid=sid, master_key=bytes(16))
+        client.session = Session(email="a@b.c", sid=sid, master_key=bytes(16), user_handle="handle")
     return client
 
 
