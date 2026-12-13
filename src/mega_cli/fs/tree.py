@@ -87,6 +87,7 @@ if __name__ == "__main__":
         NodeDemo(NodeType.FILE, "handle3", "handle4", "file.pdf"),
         NodeDemo(NodeType.FILE, "handle1", "handle5", "root1_file.pdf"),
         NodeDemo(NodeType.FILE, "handle2", "handle6", "root2_file.pdf"),
+        NodeDemo(NodeType.FILE, "handle3", "handle7", "file.pdf"),
     ]
     tree = NodeTree(nodes)
     print(tree.resolve("/folder/../folder/./file.pdf"))
