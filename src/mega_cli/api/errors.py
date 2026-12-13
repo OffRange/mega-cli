@@ -160,6 +160,25 @@ class MegaApiError(MegaClientError):
         return self.error is not None and self.error.is_retryable
 
 
+class PathError(MegaClientError):
+    """Base exception for paths that can't be resolved to one node"""
+
+
+class NodeNotFoundError(PathError):
+    def __init__(self, path: str, segment: str) -> None:
+        super().__init__(f"'{path}' not found: there is no '{segment}'")
+        self.path = path
+        self.segment = segment
+
+
+class DuplicateNameError(PathError):
+    def __init__(self, path: str, handles: Sequence[str]) -> None:
+        options = ", ".join(f"handle:{h}" for h in handles)
+        super().__init__(f"'{path}' matches several items. Use one of: {options}")
+        self.path = path
+        self.handles = tuple(handles)
+
+
 class ExitCode(IntEnum):
     OK = 0
     GENERAL = 1
@@ -292,6 +311,11 @@ def _describe_mega_client_error(e: MegaClientError) -> UserError:
 
     elif isinstance(e, MegaProtocolError):
         return UserError("MEGA sent an unexpected response.", ExitCode.GENERAL)
+
+    elif isinstance(e, NodeNotFoundError):
+        return UserError(f"{e}.", ExitCode.NOT_FOUND)
+    elif isinstance(e, DuplicateNameError):
+        return UserError(f"{e}.", ExitCode.GENERAL)
 
     return UserError("An unexpected error occurred.", ExitCode.GENERAL)
 
