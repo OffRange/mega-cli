@@ -8,9 +8,11 @@ from typing import Any, Self, TypeGuard, cast
 
 import httpx2
 
-from mega_cli import __version__, hashcash
-from mega_cli.api import BaseCommand
+from mega_cli import __version__
+from mega_cli.api import BaseCommand, hashcash
 from mega_cli.api.errors import (
+    HashcashChallengeError,
+    HashcashRoundsExceededError,
     MegaApiError,
     MegaClientError,
     MegaHashcashError,
@@ -27,7 +29,8 @@ install_sid_redaction()
 DEFAULT_BASE_URL = "https://g.api.mega.co.nz"
 USER_AGENT = f"megacli/{__version__}"
 
-MAX_HASHCASH_ROUNDS = 3
+DEFAULT_MAX_HASHCASH_ROUNDS = 3
+DEFAULT_HASHCASH_TIMEOUT = 60.0
 
 type BatchResult = list[Any]
 
@@ -56,7 +59,16 @@ class MegaClient:
         max_backoff: float = 30,
         http_client: httpx2.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        max_hashcash_rounds: int = DEFAULT_MAX_HASHCASH_ROUNDS,
+        hashcash_timeout: float | None = DEFAULT_HASHCASH_TIMEOUT,
     ) -> None:
+        """
+        :param max_hashcash_rounds: How often a request answered with HTTP 402 is resent with a
+            solved hashcash challenge. Another 402 after that raises
+            :class:`HashcashRoundsExceededError`.
+        :param hashcash_timeout: Seconds allowed for solving a single hashcash challenge before
+            :class:`HashcashTimeoutError` is raised. ``None`` disables the timeout.
+        """
         if max_retries < 0:
             raise ValueError(f"max_retries must not be negative, got {max_retries}")
         if initial_backoff < 0:
@@ -66,6 +78,10 @@ class MegaClient:
                 f"max_backoff ({max_backoff}) must not be smaller than "
                 f"initial_backoff ({initial_backoff})"
             )
+        if max_hashcash_rounds < 1:
+            raise ValueError(f"max_hashcash_rounds must be at least 1, got {max_hashcash_rounds}")
+        if hashcash_timeout is not None and hashcash_timeout <= 0:
+            raise ValueError(f"hashcash_timeout must be positive, got {hashcash_timeout}")
 
         self.base_url = base_url.rstrip("/")
         self._http_client = http_client or httpx2.Client(
@@ -76,6 +92,8 @@ class MegaClient:
         self._initial_backoff = initial_backoff
         self._max_backoff = max_backoff
         self._sleep = sleep
+        self._max_hashcash_rounds = max_hashcash_rounds
+        self._hashcash_timeout = hashcash_timeout
 
         # The request id only has to be unique per session. So we take a random one so two CLI calls dont reuse one
         self._seq = secrets.randbelow(2**32)
@@ -124,7 +142,7 @@ class MegaClient:
 
         try:
             data = self._post(commands)
-        except (MegaTransportError, MegaProtocolError) as e:
+        except (MegaTransportError, MegaProtocolError, MegaHashcashError) as e:
             # These fail the whole request, not one command: record what was in flight for
             # the --verbose traceback. MegaApiError already carries its commands.
             e.add_note(f"While sending: {command_labels([type(cmd) for cmd in commands])}")
@@ -202,24 +220,30 @@ class MegaClient:
         raise last_error
 
     def _send(self, body: str, params: dict[str, str]) -> httpx2.Response:
+        """POST once, solving hashcash challenges (HTTP 402) up to ``max_hashcash_rounds`` times.
+
+        Every resend uses the same ``params``, so the request id stays the same.
+        """
         headers = {"Content-Type": "application/json"}
+        rounds = 0
 
-        for _ in range(MAX_HASHCASH_ROUNDS):
+        while True:
             response = self._http_client.post("/cs", content=body, params=params, headers=headers)
-
             if response.status_code != 402:
                 return response
 
+            if rounds >= self._max_hashcash_rounds:
+                raise HashcashRoundsExceededError(self._max_hashcash_rounds)
+
             challenge = response.headers.get("x-hashcash")
             if not challenge:
-                raise MegaProtocolError("HTTP 402 without an X-Hashcash challenge")
+                raise HashcashChallengeError("HTTP 402 without an X-Hashcash header")
 
-            log.debug("Solving hashcash challenge")
-            headers["x-hashcash"] = hashcash.solve_hashcash_challenge(challenge)
-
-        raise MegaHashcashError(
-            f"MEGA rejected the hashcash solution {MAX_HASHCASH_ROUNDS} times in a row"
-        )
+            rounds += 1
+            log.debug("HTTP 402: hashcash round %d/%d", rounds, self._max_hashcash_rounds)
+            headers["X-Hashcash"] = hashcash.solve_challenge_header(
+                challenge, timeout=self._hashcash_timeout
+            )
 
     @staticmethod
     def _decode(response: httpx2.Response) -> Any:

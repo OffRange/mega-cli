@@ -7,15 +7,18 @@ import pytest
 import typer
 from typer.testing import CliRunner, Result
 
-from mega_cli import hashcash
-from mega_cli.api import BaseCommand, Field, MegaClient
+from mega_cli.api import BaseCommand, Field, MegaClient, hashcash
 from mega_cli.api.errors import (
     API_ERRORS,
     ExitCode,
+    HashcashChallengeError,
+    HashcashRoundsExceededError,
+    HashcashTimeoutError,
     MegaApiError,
     MegaClientError,
     MegaErrorCode,
     MegaErrorHandlerGroup,
+    MegaHashcashError,
     MegaProtocolError,
     MegaTransportError,
     SessionCheckError,
@@ -217,6 +220,9 @@ def test_api_error_end_to_end_through_client() -> None:
         MegaApiError(MegaErrorCode.EACCESS, [Ping]),
         MegaTransportError("Network error: boom"),
         MegaProtocolError("Response is not JSON"),
+        HashcashChallengeError("token is not valid base64url"),
+        HashcashTimeoutError(60, attempts=1234),
+        HashcashRoundsExceededError(3),
         MegaClientError("base"),
         RuntimeError("unexpected"),
     ],
@@ -313,8 +319,8 @@ def test_permanent_server_error_has_network_exit_code() -> None:
 
 
 def test_rejected_hashcash_has_its_own_message(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hashcash, "solve_hashcash_challenge", lambda _challenge: "solved")
-    challenge = httpx2.Response(402, headers={"x-hashcash": "1:abc:def"})
+    monkeypatch.setattr(hashcash, "solve_challenge_header", lambda _header, *, timeout: "solved")
+    challenge = httpx2.Response(402, headers={"x-hashcash": "1:255:0:token"})
 
     def action() -> None:
         with make_client(replying(challenge), max_retries=0) as client:
@@ -327,6 +333,67 @@ def test_rejected_hashcash_has_its_own_message(monkeypatch: pytest.MonkeyPatch) 
         "Try again later."
     ]
     assert "internet connection" not in result.output
+
+
+# --- hashcash (HTTP 402) ----------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("exc", "exit_code", "expected"),
+    [
+        (
+            HashcashChallengeError("expected 4 colon-separated fields, got 3"),
+            ExitCode.GENERAL,
+            "Error: MEGA sent an anti-abuse check (hashcash) that mega-cli could not read.",
+        ),
+        (
+            HashcashTimeoutError(60, attempts=1234),
+            ExitCode.NETWORK,
+            "Error: Solving MEGA's anti-abuse check (hashcash) took longer than 60 seconds. "
+            "Try again later.",
+        ),
+        (
+            HashcashTimeoutError(2.5, attempts=3),
+            ExitCode.NETWORK,
+            "Error: Solving MEGA's anti-abuse check (hashcash) took longer than 2.5 seconds. "
+            "Try again later.",
+        ),
+        (
+            HashcashRoundsExceededError(3),
+            ExitCode.NETWORK,
+            "Error: MEGA did not accept the anti-abuse check (hashcash) for this request. "
+            "Try again later.",
+        ),
+        (
+            MegaHashcashError("base"),
+            ExitCode.NETWORK,
+            "Error: MEGA did not accept the anti-abuse check (hashcash) for this request. "
+            "Try again later.",
+        ),
+    ],
+    ids=lambda v: type(v).__name__ if isinstance(v, Exception) else None,
+)
+def test_hashcash_error_maps_to_message_and_exit_code(
+    exc: MegaHashcashError, exit_code: ExitCode, expected: str
+) -> None:
+    result = run(raising(exc))
+
+    assert result.exit_code == exit_code
+    assert error_lines(result) == [expected]
+    assert "internet connection" not in result.output
+
+
+def test_malformed_hashcash_challenge_end_to_end_through_client() -> None:
+    challenge = httpx2.Response(402, headers={"x-hashcash": "1:255:not-enough-fields"})
+
+    def action() -> None:
+        with make_client(replying(challenge)) as client:
+            client.request(Ping())
+
+    result = run(action, verbose=True)
+    assert result.exit_code == ExitCode.GENERAL
+    assert "expected 4 colon-separated fields" in result.output  # details only with --verbose
+    assert error_lines(result) == [
+        "Error: MEGA sent an anti-abuse check (hashcash) that mega-cli could not read."
+    ]
 
 
 # --- secrets never in the output, even with --verbose -----------------------------------------

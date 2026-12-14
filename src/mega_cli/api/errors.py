@@ -78,8 +78,42 @@ class MegaTransportError(MegaClientError):
     """Exception for the client's transport layer"""
 
 
-class MegaHashcashError(MegaTransportError):
-    """MEGA kept rejecting the proof-of-work (hashcash) solution for a request"""
+class MegaHashcashError(MegaClientError):
+    """Base exception for MEGA's proof-of-work (hashcash) challenges (HTTP 402 / X-Hashcash)"""
+
+
+class HashcashChallengeError(MegaHashcashError):
+    """The X-Hashcash challenge header is missing or malformed"""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Malformed X-Hashcash challenge: {reason}")
+        self.reason = reason
+        """What is wrong with the header, e.g. the wrong number of fields"""
+
+
+class HashcashTimeoutError(MegaHashcashError):
+    """Solving a hashcash challenge took longer than the configured timeout"""
+
+    def __init__(self, timeout: float, *, attempts: int) -> None:
+        super().__init__(
+            f"Hashcash challenge not solved within {timeout:g} seconds ({attempts} attempts)"
+        )
+        self.timeout = timeout
+        """The configured timeout in seconds"""
+        self.attempts = attempts
+        """Nonces tried before giving up"""
+
+
+class HashcashRoundsExceededError(MegaHashcashError):
+    """MEGA still answered with HTTP 402 after the configured number of solved challenges"""
+
+    def __init__(self, rounds: int) -> None:
+        super().__init__(
+            f"MEGA still demanded proof of work (HTTP 402) after {rounds} solved "
+            f"hashcash challenge(s)"
+        )
+        self.rounds = rounds
+        """The configured maximum number of 402 rounds"""
 
 
 class MegaProtocolError(MegaClientError):
@@ -208,6 +242,27 @@ def _describe_session_error(e: SessionError) -> UserError:
     return UserError(f"The saved session could not be used: {e}. {_LOGIN_HINT}", ExitCode.GENERAL)
 
 
+def _describe_hashcash_error(e: MegaHashcashError) -> UserError:
+    if isinstance(e, HashcashChallengeError):
+        return UserError(
+            f"MEGA sent an anti-abuse check (hashcash) that {CLI_NAME} could not read.",
+            ExitCode.GENERAL,
+        )
+
+    if isinstance(e, HashcashTimeoutError):
+        return UserError(
+            f"Solving MEGA's anti-abuse check (hashcash) took longer than {e.timeout:g} seconds. "
+            "Try again later.",
+            ExitCode.NETWORK,
+        )
+
+    # HashcashRoundsExceededError and anything else that keeps the request from passing the check
+    return UserError(
+        "MEGA did not accept the anti-abuse check (hashcash) for this request. Try again later.",
+        ExitCode.NETWORK,
+    )
+
+
 def _describe_mega_client_error(e: MegaClientError) -> UserError:
     if isinstance(e, MegaApiError):
         # A batch-level error carries every command of the batch, so it can't be pinned on one
@@ -224,11 +279,7 @@ def _describe_mega_client_error(e: MegaClientError) -> UserError:
         return user_error
 
     elif isinstance(e, MegaHashcashError):
-        return UserError(
-            "MEGA did not accept the anti-abuse check (hashcash) for this request. "
-            "Try again later.",
-            ExitCode.NETWORK,
-        )
+        return _describe_hashcash_error(e)
 
     elif isinstance(e, MegaTransportError):
         return UserError(f"{e}. Check your internet connection.", ExitCode.NETWORK)
