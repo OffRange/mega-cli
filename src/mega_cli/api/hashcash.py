@@ -19,7 +19,6 @@ https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/
 
 import hashlib
 import logging
-import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
