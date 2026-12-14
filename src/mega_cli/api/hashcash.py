@@ -37,7 +37,6 @@ REPLICATIONS = 262144
 MAX_EASINESS = 255
 
 _FIELD_COUNT = 4
-_BASE64URL = re.compile(r"[A-Za-z0-9_-]*")
 
 
 @dataclass(frozen=True)
