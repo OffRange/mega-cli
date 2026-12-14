@@ -16,6 +16,20 @@ class Foo(BaseCommand[FooResponse], name="foo"):
     pass
 
 
+class Bar(BaseCommand, name="bar"):
+    optional: str | None = Field(api_alias="o", default=None)
+    flag: bool = Field(api_alias="f", default=False)
+
+
+# --- to_dict ----------------------------------------------------------------------------------
+def test_unset_optional_fields_are_not_sent() -> None:
+    assert Bar().to_dict() == {"a": "bar", "f": False}
+
+
+def test_set_optional_fields_are_sent_under_their_alias() -> None:
+    assert Bar(optional="x").to_dict() == {"a": "bar", "o": "x", "f": False}
+
+
 # --- parse_response ---------------------------------------------------------------------------
 def test_missing_required_field_raises_protocol_error() -> None:
     with pytest.raises(MegaProtocolError, match=r"'foo'.*missing required fields \['r'\]"):

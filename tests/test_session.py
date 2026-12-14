@@ -217,13 +217,22 @@ def test_keyring_metadata_contains_no_secrets(tmp_path: Path, session: Session) 
     }
 
 
-def test_fallback_round_trip_without_optional_handle(tmp_path: Path, session: Session) -> None:
+@pytest.mark.parametrize("use_fallback", [False, True])
+def test_saved_session_without_user_handle_is_rejected(
+    tmp_path: Path, session: Session, use_fallback: bool
+) -> None:
     backend = FakeKeyring()
-    backend.fail_set = True
+    backend.fail_set = use_fallback
     store = SessionStore(tmp_path, keyring_backend=backend)
-    original = replace(session, user_handle=None)
-    store.save(original)
-    assert store.load() == replace(original, storage=SessionStorage.FILE)
+    store.save(session)
+
+    path = store.fallback_path if use_fallback else store.metadata_path
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    del payload["user_handle"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(SessionError, match="user_handle"):
+        store.load()
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions only")
