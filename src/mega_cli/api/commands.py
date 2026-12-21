@@ -34,10 +34,14 @@ class BaseCommand[Response = Any]:
         # Enforce dataclass behavior
         dataclass(frozen=True, kw_only=True)(cls)
 
-    def to_dict(self) -> dict[str, str]:
-        data = {"a": self.name}
+    def to_dict(self) -> dict[str, Any]:
+        """The JSON object to send. Fields that are ``None`` are left out."""
+        data: dict[str, Any] = {"a": self.name}
         for field in dataclasses.fields(self):  # type: ignore[arg-type]
             value = getattr(self, field.name)
+            if value is None:
+                continue
+
             api_alias = field.metadata.get("api_alias", field.name)
             data[api_alias] = value
 
@@ -207,3 +211,26 @@ class UserQuota(BaseCommand[UserQuotaResponse], name="uq"):
     pro: int | None = Field(default=None)
     """1 = include plans and subscriptions (src/commands.cpp#L5952)"""
     v: int = 2
+
+
+@dataclass
+class FetchNodeTreeResponse:
+    f: list[dict[str, Any]] | None = Field(default=None)
+
+
+class FetchNodeTree(BaseCommand[FetchNodeTreeResponse], name="f"):
+    """Fetch the node tree.
+
+    Without ``partial``, the result can be an old snapshot that lacks recent changes; the SDK
+    brings it up to date with the events after the returned ``sn``. With ``root_handle`` and
+    ``partial=True``, it is the current state of that node and everything below it. The SDK only
+    uses that for its password manager (``partialFetchRoot``).
+
+    SDK: https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/commands.cpp#L7359-L7392
+    """
+
+    return_full_tree: bool = Field(api_alias="c", default=True)
+    recursive: bool = Field(api_alias="r", default=True)
+    root_handle: str | None = Field(api_alias="n", default=None)
+    partial: bool | None = Field(api_alias="part", default=None)
+    """Needs ``root_handle``; a ``root_handle`` alone still returns the snapshot"""

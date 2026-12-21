@@ -42,7 +42,7 @@ class Session:
     email: str
     sid: str = field(repr=False)
     master_key: bytes = field(repr=False)
-    user_handle: str | None = None
+    user_handle: str
     storage: SessionStorage | None = None
 
 
@@ -184,7 +184,7 @@ class SessionStore:
                 email=_require_string(payload, "email"),
                 sid=_require_string(payload, "sid"),
                 master_key=_decode_bytes(_require_string(payload, "master_key")),
-                user_handle=_optional_string(payload, "user_handle"),
+                user_handle=_require_string(payload, "user_handle"),
                 storage=SessionStorage.FILE,
             )
 
@@ -205,7 +205,7 @@ class SessionStore:
             email=_require_string(metadata, "email"),
             sid=_require_string(secrets_payload, "sid"),
             master_key=_decode_bytes(_require_string(secrets_payload, "master_key")),
-            user_handle=_optional_string(metadata, "user_handle"),
+            user_handle=_require_string(metadata, "user_handle"),
             storage=SessionStorage.KEYRING,
         )
 
@@ -395,13 +395,6 @@ def _require_string(payload: dict[str, Any], key: str) -> str:
     value = payload.get(key)
     if not isinstance(value, str) or not value:
         raise SessionError(f"session field {key!r} must be a non-empty string")
-    return value
-
-
-def _optional_string(payload: dict[str, Any], key: str) -> str | None:
-    value = payload.get(key)
-    if value is not None and not isinstance(value, str):
-        raise SessionError(f"session field {key!r} must be a string or null")
     return value
 
 

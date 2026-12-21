@@ -53,7 +53,9 @@ def make_client(sleeps: list[float]) -> Iterator[Callable[..., tuple[MegaClient,
         # Never really sleep: record the requested delays instead
         client = MegaClient(http_client=http, sleep=sleeps.append, **kwargs)
         if sid is not None:
-            client.session = MegaSession(email="a@b.c", sid=sid, master_key=bytes(16))
+            client.session = MegaSession(
+                email="a@b.c", sid=sid, master_key=bytes(16), user_handle="handle"
+            )
         clients.append(client)
         return client, server
 
@@ -82,7 +84,9 @@ def test_body_is_command_array(make_client: Callable[..., Any]) -> None:
 def test_sid_is_sent_only_with_a_session(make_client: Callable[..., Any]) -> None:
     client, server = make_client([0], [0])
     client.request(Ping())
-    client.session = MegaSession(email="a@b.c", sid=SECRET_SID, master_key=bytes(16))
+    client.session = MegaSession(
+        email="a@b.c", sid=SECRET_SID, master_key=bytes(16), user_handle="handle"
+    )
     client.request(Ping())
 
     assert "sid" not in server.requests[0].url.params
