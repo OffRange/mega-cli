@@ -13,6 +13,7 @@ from mega_cli.crypto.keys import (
 from mega_cli.crypto.nodekeys import (
     NodeKey,
     decrypt_node_key,
+    pack_file_key,
     parse_node_key_entries,
 )
 from mega_cli.crypto.rsa import (
@@ -41,6 +42,7 @@ __all__ = [
     "decrypt_private_key",
     "decrypt_session_id",
     "derive_v2_login_keys",
+    "pack_file_key",
     "parse_mpis",
     "parse_node_key_entries",
     "unwrap_key",
