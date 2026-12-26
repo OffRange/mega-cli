@@ -7,6 +7,7 @@ from mega_cli.crypto.keys import wrap_key
 from mega_cli.crypto.nodekeys import (
     NodeKey,
     decrypt_node_key,
+    pack_file_key,
     parse_node_key_entries,
 )
 
@@ -205,6 +206,32 @@ def test_share_folder_entry_uses_share_key() -> None:
     node_key = _decrypt(k, is_file=False, share_keys={SHARE_HANDLE: SHARE_KEY})
     assert node_key is not None
     assert node_key.full == FOLDER_KEY
+
+
+# --- packing file keys ---
+def test_pack_file_key_known_answer() -> None:
+    # Generated with megajs 1.3.10
+    full = pack_file_key(
+        aes_key=bytes(range(16)),
+        nonce=bytes(range(16, 24)),
+        meta_mac=bytes.fromhex("1c38ba320f273926"),
+    )
+    assert full.hex() == "10101010101010101431b039032a372910111213141516171c38ba320f273926"
+
+
+def test_packed_file_key_round_trip() -> None:
+    aes_key, nonce, meta_mac = OTHER_KEY, bytes(range(8)), bytes(range(50, 58))
+    full = pack_file_key(aes_key, nonce, meta_mac)
+    node_key = _decrypt(_entry(USER_HANDLE, full, MASTER_KEY))
+    assert node_key is not None
+    assert (node_key.aes_key, node_key.nonce, node_key.meta_mac) == (aes_key, nonce, meta_mac)
+
+
+@pytest.mark.parametrize("sizes", [(15, 8, 8), (32, 8, 8), (16, 7, 9), (16, 8, 16)])
+def test_pack_file_key_rejects_invalid_sizes(sizes: tuple[int, int, int]) -> None:
+    aes_key, nonce, meta_mac = (bytes(size) for size in sizes)
+    with pytest.raises(ValueError):
+        pack_file_key(aes_key, nonce, meta_mac)
 
 
 # --- keys never appear in repr() or logs ---

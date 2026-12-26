@@ -124,7 +124,9 @@ mega-cli share <file> [--remove]
 - **RSA:** `cryptography` bietet keine RSA-Entschlüsselung ohne Padding an, MEGA verwendet aber
   Raw-RSA für `csid`. Lösung: Schlüssel aus den MPIs parsen und mit `pow(c, d, n)` entschlüsseln.
 - **PBKDF2:** `hashlib.pbkdf2_hmac("sha512", ...)` aus der Standardbibliothek reicht aus.
-- **Meta-MAC:** Die Chunk-MACs sind AES-CBC-MACs; dafür AES-CBC mit Null-IV aus `cryptography` nutzen.
+- **Meta-MAC:** Die Chunk-MACs sind AES-CBC-MACs; dafür AES-CBC aus `cryptography` nutzen. Jeder Chunk beginnt neu mit
+  IV = Nonce ‖ Nonce (nicht Null-IV), der letzte Block wird mit Nullen aufgefüllt. Nur das Verdichten der Chunk-MACs zum
+  Meta-MAC startet mit 16 Nullbytes.
 - **Session-Sicherheit:** Der Master-Key gibt Zugriff auf alle Dateien. sid und Master-Key liegen deshalb im
   OS-Keyring (Windows Credential Manager, macOS Keychain, Linux Secret Service). Ohne Keyring (z. B. per SSH) Fallback
   auf eine 0600-Datei mit Warnung.

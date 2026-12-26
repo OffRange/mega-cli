@@ -35,6 +35,18 @@ class NodeKey:
         return self.full[24:32] if len(self.full) == 32 else None
 
 
+def pack_file_key(aes_key: bytes, nonce: bytes, meta_mac: bytes) -> bytes:
+    """Build the unwrapped 32-byte file node key; ``NodeKey`` is the reverse.
+
+    https://github.com/meganz/sdk/blob/2c95a487b4b297dba1d792c88189d432c3452694/src/transferslot.cpp#L819-L823
+    """
+    if (len(aes_key), len(nonce), len(meta_mac)) != (16, 8, 8):
+        raise ValueError("AES key, nonce and meta-MAC must be 16, 8 and 8 bytes")
+
+    tail = nonce + meta_mac
+    return (int.from_bytes(aes_key) ^ int.from_bytes(tail)).to_bytes(16) + tail
+
+
 def decrypt_node_key(
     k: str,
     *,
