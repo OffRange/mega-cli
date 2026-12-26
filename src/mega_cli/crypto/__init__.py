@@ -3,6 +3,13 @@ from mega_cli.crypto.encoding import (
     base64url_decode,
     base64url_encode,
 )
+from mega_cli.crypto.filecrypto import (
+    chunk_mac,
+    crypt_ctr,
+    meta_mac,
+    random_content_key,
+    random_nonce,
+)
 from mega_cli.crypto.keys import (
     AES_BLOCK_SIZE,
     V2LoginKeys,
@@ -38,13 +45,18 @@ __all__ = [
     "V2LoginKeys",
     "base64url_decode",
     "base64url_encode",
+    "chunk_mac",
+    "crypt_ctr",
     "decrypt_node_key",
     "decrypt_private_key",
     "decrypt_session_id",
     "derive_v2_login_keys",
+    "meta_mac",
     "pack_file_key",
     "parse_mpis",
     "parse_node_key_entries",
+    "random_content_key",
+    "random_nonce",
     "unwrap_key",
     "wrap_key",
     "decrypt_attributes",
