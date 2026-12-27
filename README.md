@@ -84,6 +84,10 @@ python -m mega_cli       # alternativ
 Ohne E-Mail fragt die CLI danach. Die Passworteingabe bleibt verborgen.
 Mit `uv run mega-cli logout` beendest du die Session und entfernst die lokal gespeicherten Zugangsdaten.
 
+`uv run mega-cli ls` listet den Inhalt des Cloud Drive auf. Mit `mega-cli ls /Fotos` wählst du einen Ordner.
+`-l` zeigt die Handles, `-R` auch alle Unterordner. Beide Optionen lassen sich kombinieren.
+Die Spalte `Created` zeigt die Erstellungszeit des MEGA-Nodes in lokaler Zeit.
+
 ### Exit-Codes
 
 Bei Fehlern gibt `mega-cli` eine einzeilige Meldung auf stderr aus und beendet sich mit einem der folgenden
